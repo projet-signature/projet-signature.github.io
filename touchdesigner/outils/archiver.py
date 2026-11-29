@@ -303,8 +303,10 @@ def archiver():
 		arch.allowCooking = False
 		arch.comment = 'Anciennes parties du patch (archiver.py, ' + date + '). Ne calcule pas.'
 
+		# (le DAT de callbacks d'un Script est supprimé avec lui : vérifier avant chaque suppression)
 		for o in tous:
-			o.destroy()
+			if o.valid:
+				o.destroy()
 
 		if EXPORTER_TOX:
 			chemin_tox = project.folder + '/archives_' + date + '.tox'
