@@ -17,6 +17,9 @@
 #   - les câbles qui venaient de la partie active (MediaPipe, filter9…) ne peuvent pas
 #     traverser le bord d'un COMP : ils sont remplacés par des Select (« de_… », en rouge)
 #     qui désignent la source par son chemin, et listés dans la table « liens_coupes » ;
+#   - une entrée de Switch non sélectionnée qui venait d'un bloc archivé reçoit un Constant gris
+#     (« ancienne_entree_… ») : le numéro des entrées et l'index du Switch ne changent pas ;
+#   - note la position d'origine de chaque opérateur (table « positions ») ;
 #   - désactive « archives » (Allow Cooking = Off : plus aucun calcul), supprime les originaux,
 #     et peut enregistrer « archives » en .tox à côté du projet.
 # Pour réactiver un bloc plus tard : le recopier dans /project1 et rebrancher ses entrées
@@ -31,6 +34,8 @@ NOM_ARCHIVES = 'archives'
 EXPORTER_TOX = True           # enregistre aussi archives_<date>.tox dans le dossier du projet
 ECART_BLOCS = 400             # espace vertical entre deux blocs dans « archives »
 
+# Blocs gardés actifs (décision du 30.11.2026) : frappes_v1 (frappes du bras par rebroussement,
+# /hit1 /hit7 sur oscout3) et leur visualisation (comp2, comp6, comp7).
 BLOCS = {
 	'anciennes_versions': (
 		'Anciennes versions désactivées (bypass), remplacées par 02_body_local_feat et 09_baguette_stroke.',
@@ -38,33 +43,6 @@ BLOCS = {
 			'script_local_coord_v2', 'script_local_coord_v2_callbacks',
 			'script_coordonees_locales_dynamiques', 'script_coordonees_locales_dynamiques_callbacks',
 			'script_percu_strokes', 'script_percu_strokes_callbacks', 'select12', 'trail2',
-		]),
-	'frappes_v1': (
-		'Première détection des frappes : inversion de la vitesse du poignet (cosinus), filtre centrifuge avec le nez comme référence, cercles et graphes de visualisation. Envoyait /hit1 (main droite) et /hit7 (main gauche) sur oscout3 (port 10004). Remplacée par baguette_stroke (inclinaison du pouce, /stroke sur oscout2).',
-		[
-			'script_detecte_farppe_main_droite', 'script_detecte_farppe_main_droite_callbacks',
-			'script_detecte_frappe_main_gauche', 'script_detecte_frappe_main_gauche_callbacks',
-			'null21_detect_main_droite', 'base_check_performance_detect_main_droite', 'trail15',
-			'sel_hit_left_hand', 'select26', 'select3', 'trail8', 'select27', 'select17', 'trail9',
-			'opview1', 'opview2', 'blur1', 'blur2', 'level3', 'level5', 'constant2', 'constant3', 'over2',
-			'over3', 'comp3', 'comp5', 'lev_metrics_rw', 'lev_metrics_lw', 'annotate10', 'annotate11',
-			'select13', 'math2', 'null17', 'circle1', 'math1', 'null20', 'sel_rwx', 'sel_rwy', 'sel_lwx',
-			'sel_lwy', 'hold4', 'math9', 'null26', 'hold5', 'math8', 'null27', 'circle3', 'add5',
-			'annotate6', 'math15', 'null23', 'circle2_left_wrist_move', 'math14', 'null24',
-			'add6_move_and_hit', 'hold6', 'math17', 'null28', 'circle4_left_wrist_hold_hit', 'hold7',
-			'math16', 'null29', 'annotate4', 'switch6', 'null22_pose_tracking', 'sel_poignets_xyz',
-			'shuffle4_groupexyz', 'rename2', 'point_render_poignets', 'null1', 'visualise_points_in_green8',
-			'annotate7', 'math6', 'shuffle2', 'switch4', 'wrist', 'switch1', 'lwrist', 'switch_noze_ref',
-			'ref', 'annotate5', 'sel_rw_screen_coord', 'sel_lw_screen_coord', 'sel_nose_screen_coord',
-			'select14', 'select15', 'select16', 'null2', 'name_pose_data', 'name_pose_data1', 'select11',
-			'math5', 'visualise_points_in_green6',
-		]),
-	'affichage_ecran': (
-		'Ancien écran de contrôle : image MediaPipe, poignets, métriques des frappes, fps, texte reçu de Max via table1 (text5) (comp2, comp6, comp7).',
-		[
-			'rendered_points', 'comp2', 'flip1', 'comp6', 'comp7', 'fps_infos', 'annotate8',
-			'lev_background', 'text1', 'text2', 'text3', 'text4', 'text5', 'null31', 'perform1', 'select1',
-			'trail10',
 		]),
 	'osc_out_1': (
 		"Chaîne « OSC OUT 1 » (OSC Out CHOP, port 10101) issue de l'exemple de Torin Blankensmith : poignets relatifs, mains ouvertes/fermées (distance bout-MCP), vitesses. Remplacée par les scripts 07, 08 et 11.",
@@ -129,6 +107,16 @@ def designe(v, chemins):
 	return None
 
 
+def switch_non_selectionnee(o, i):
+	# entrée d'un Switch qui n'est pas celle choisie par son index : on peut la remplacer
+	if o.OPType not in ('switchCHOP', 'switchTOP', 'switchDAT', 'switchSOP'):
+		return False
+	try:
+		return int(o.par.index.eval()) != i
+	except Exception:
+		return False
+
+
 def archiver():
 	reseau = op(RESEAU)
 	if reseau is None:
@@ -149,14 +137,17 @@ def archiver():
 	chemins = set(o.path for o in tous)
 
 	# 2. dépendances de la partie active vers les archives (interdites)
-	conflits = []
+	conflits, remplacables = [], []
 	for o in reseau.children:
 		if o.path in chemins or o.name == NOM_ARCHIVES:
 			continue
 		for c in o.inputConnectors:
 			for k in c.connections:
 				if k.owner.path in chemins:
-					conflits.append(o.name + ' ← câble de ' + k.owner.name)
+					if switch_non_selectionnee(o, c.index):
+						remplacables.append((o, c.index, k.owner))
+					else:
+						conflits.append(o.name + ' ← câble de ' + k.owner.name)
 		for p in o.pars():
 			try:
 				cible = designe(p.eval(), chemins)
@@ -184,6 +175,10 @@ def archiver():
 	print('  câbles entrants remplacés par des Select :')
 	for nom, i, src, k, fam in entrees:
 		print('    %s (entrée %d) ← %s  [%s]' % (nom, i, chemin_source(src, k), fam))
+	if remplacables:
+		print('  entrées de Switch non sélectionnées, remplacées par un Constant gris :')
+		for o, i, src in remplacables:
+			print('    %s (entrée %d, index du Switch = %s) ← %s' % (o.name, i, o.par.index.eval(), src.name))
 	if conflits:
 		print('  ARRÊT : la partie active dépend de ces opérateurs à archiver :')
 		for c in conflits:
@@ -211,7 +206,31 @@ def archiver():
 	except Exception:
 		pass
 	try:
+		# positions d'origine (pour pouvoir restaurer un bloc à sa place)
+		positions = arch.create(tableDAT, 'positions')
+		positions.clear()
+		positions.appendRow(['operateur', 'bloc', 'x', 'y'])
+		for bloc, l in ops_bloc.items():
+			for o in l:
+				positions.appendRow([o.name, bloc, o.nodeX, o.nodeY])
+		positions.nodeX, positions.nodeY = -400, -200
+
 		arch.copyOPs(tous)
+
+		# entrées de Switch non sélectionnées : un Constant à la place, même numéro d'entrée
+		remp = arch.create(tableDAT, 'entrees_remplacees')
+		remp.clear()
+		remp.appendRow(['switch', 'entree', 'source_archivee', 'remplacant'])
+		remp.nodeX, remp.nodeY = -400, -400
+		for o, i, src in remplacables:
+			typ = {'CHOP': constantCHOP, 'TOP': constantTOP, 'DAT': textDAT, 'SOP': nullSOP}[o.family]
+			ph = reseau.create(typ, 'ancienne_entree_' + o.name + '_' + str(i))
+			ph.nodeX = o.nodeX - 220
+			ph.nodeY = o.nodeY - 80 * i
+			ph.color = (0.35, 0.35, 0.35)
+			ph.comment = 'remplace ' + src.name + ' (archivé) ; entrée non utilisée par ' + o.name
+			ph.outputConnectors[0].connect(o.inputConnectors[i])
+			remp.appendRow([o.name, i, src.name, ph.name])
 
 		# ranger les blocs les uns sous les autres, en gardant leur disposition interne
 		haut = 0
