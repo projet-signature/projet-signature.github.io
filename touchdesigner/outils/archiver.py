@@ -40,7 +40,7 @@ BLOCS = {
 			'script_percu_strokes', 'script_percu_strokes_callbacks', 'select12', 'trail2',
 		]),
 	'frappes_v1': (
-		'Première détection des frappes : inversion de la vitesse du poignet (cosinus), filtre centrifuge avec le nez comme référence, cercles et graphes de visualisation. Remplacée par baguette_stroke (inclinaison du pouce).',
+		'Première détection des frappes : inversion de la vitesse du poignet (cosinus), filtre centrifuge avec le nez comme référence, cercles et graphes de visualisation. Envoyait /hit1 (main droite) et /hit7 (main gauche) sur oscout3 (port 10004). Remplacée par baguette_stroke (inclinaison du pouce, /stroke sur oscout2).',
 		[
 			'script_detecte_farppe_main_droite', 'script_detecte_farppe_main_droite_callbacks',
 			'script_detecte_frappe_main_gauche', 'script_detecte_frappe_main_gauche_callbacks',
@@ -60,7 +60,7 @@ BLOCS = {
 			'math5', 'visualise_points_in_green6',
 		]),
 	'affichage_ecran': (
-		'Ancien écran de contrôle : image MediaPipe, poignets, métriques des frappes, fps (comp2, comp6, comp7).',
+		'Ancien écran de contrôle : image MediaPipe, poignets, métriques des frappes, fps, texte reçu de Max via table1 (text5) (comp2, comp6, comp7).',
 		[
 			'rendered_points', 'comp2', 'flip1', 'comp6', 'comp7', 'fps_infos', 'annotate8',
 			'lev_background', 'text1', 'text2', 'text3', 'text4', 'text5', 'null31', 'perform1', 'select1',
@@ -88,10 +88,10 @@ BLOCS = {
 			'h1_names', 'execute1',
 		]),
 	'verifications_et_divers': (
-		'Vérifications du JSON MediaPipe (désactivées), réception depuis FluCoMa (oscin2, port 10303 → table1), mesures sur le fichier vidéo, essais sans suite.',
+		'Vérifications du JSON MediaPipe (désactivées), mesures sur le fichier vidéo, essais sans suite. (Le retour Max → TD, oscin2 port 10303 → table1, reste actif.)',
 		[
-			'check_hands_data1', 'check_pose_data', 'info_realtime_detection', 'oscin2', 'oscin2_callbacks',
-			'table1', 'annotate13', 'info1', 'select7', 'select8', 'math7', 'select18', 'shuffle3',
+			'check_hands_data1', 'check_pose_data', 'info_realtime_detection',
+			'info1', 'select7', 'select8', 'math7', 'select18', 'shuffle3',
 			'math10',
 		]),
 }
