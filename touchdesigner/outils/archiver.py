@@ -75,7 +75,7 @@ BLOCS = {
 }
 
 SELECT_TYPE = {'CHOP': selectCHOP, 'TOP': selectTOP, 'DAT': selectDAT, 'SOP': selectSOP}
-SELECT_PAR = {'CHOP': 'chop', 'TOP': 'top', 'DAT': 'dat', 'SOP': 'sop'}
+SELECT_PAR = {'CHOP': 'chops', 'TOP': 'top', 'DAT': 'dat', 'SOP': 'sop'}
 
 
 def famille_entree(dest, i):
