@@ -20,3 +20,6 @@ __pycache__/
 *.flac
 *.mov
 *.mp4
+
+# Exports d'analyse du patch (export_patch.py)
+_export/
