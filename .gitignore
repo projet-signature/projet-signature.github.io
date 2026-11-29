@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Composition : hors du dépôt public pour l'instant
+composition/
+
+# TouchDesigner : sauvegardes automatiques
+Backup/
+*.[0-9]*.toe
+
+# Python
+__pycache__/
+*.pyc
+
+# Médias lourds (enregistrements de tests, sons)
+*.wav
+*.aif
+*.aiff
+*.mp3
+*.flac
+*.mov
+*.mp4

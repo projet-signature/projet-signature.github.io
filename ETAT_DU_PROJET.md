@@ -1,0 +1,106 @@
+# Projet MediaPipe · TouchDesigner · Max — état au 29.11.2026
+
+Détection du corps, de la tête et des mains avec MediaPipe dans TouchDesigner, envoi en OSC vers Max/MSP, pour des pièces de musique étendue (geste, reconnaissance de postures et de tracés, frappes, capteurs virtuels).
+
+Ce document résume les conventions, les scripts, les réglages trouvés par les tests et les pistes en cours. Les fichiers du dossier sont la référence : en cas de doute, c'est le code qui fait foi.
+
+## 1. Chaîne technique
+
+- **Machine** : macOS, TouchDesigner (dernière version), Max 9.
+- **MediaPipe** : composant de Torin Blankensmith dans TouchDesigner (DAT `MediaPipe/pose_results` et `MediaPipe/hand_results`, en JSON).
+- **Source vidéo** : NDI, via NDI Virtual Input, image 1280×720 (16:9).
+- **Cadence mesurée** : 21 à 25 nouvelles données par seconde (script `mp_rate`). Les scripts sont écrits pour fonctionner aussi à 60 Hz (seuils en unités physiques, temps réel entre deux données).
+- **Latence totale** geste → son : environ 250 à 400 ms (surtout la chaîne vidéo). Les scripts n'ajoutent que 20 à 50 ms.
+- **OSC** : chaque script qui envoie choisit son **OSC Out DAT** dans son panneau de paramètres (page OSC). Pas de port dans les scripts : le routage se fait dans Max.
+- **Garder les scripts actifs** : un CHOP Execute DAT vide (Value Change activé) qui surveille chaque script, sinon un CHOP sans viewer ne cuit plus et n'envoie plus d'OSC.
+
+## 2. Conventions communes
+
+- **Données MediaPipe** : `landmarks` = coordonnées image normalisées (origine en haut à gauche, x en fraction de la largeur, y de la hauteur, z relatif). `worldLandmarks` = 3D en mètres ; pose centrée sur les hanches, **main centrée sur la main** (inutilisable pour une distance entre les deux mains). La `visibility` des mains vaut toujours 0 (non calculée) : utiliser le score de `handedness`.
+- **Coordonnées image corrigées** (utilisées partout) : `x` inchangé, `y = (1 − y) × 720/1280`. Donc x ∈ [0, 1], y ∈ [0, 0.5625], origine en bas à gauche, même unité sur les deux axes. Caméra orthographique : Ortho Width 1, Translate (0.5, 0.28125).
+- **Repère du corps 2D** (body_local_feat) : origine = moyenne des épaules et des hanches, unité = moyenne des deux diagonales du tronc (lissée), miroir de x activé.
+- **Repère du tronc 3D** (body3d_feat) : X vers la gauche de la personne, Y vers le haut le long du buste, Z vers l'avant ; gauche/droite anatomiques.
+- **Mains** : MediaPipe range les mains dans un ordre qui change ; on trie par `handedness`. h1 = main gauche, h2 = main droite. Vérifier une fois avec la main droite seule ; sinon cocher « Inverser gauche/droite ».
+- **Miroir** : ne plus le changer une fois des modèles enregistrés (postures, tracés), car il inverse le sens des gestes.
+- **Ordre des 33 points de la pose** : fixé par MediaPipe (0 nez … 11/12 épaules, 13/14 coudes, 15/16 poignets, 23/24 hanches …). Mains : 0 poignet, puis 4 points par doigt (pouce 1-4 … auriculaire 17-20).
+
+## 3. Scripts TouchDesigner (dossier `touchdesigner/`)
+
+Chaque fichier se colle dans le DAT de callbacks d'un Script CHOP (ou DAT), puis **Setup Parameters** si le script a des paramètres. Setup Parameters remet les valeurs par défaut : reporter d'abord ses réglages dans le code. Les paramètres sont sauvegardés avec le projet `.toe`.
+
+| Fichier | Nom dans le patch | Rôle | OSC |
+|---|---|---|---|
+| 01_pose_image.py | script_pose_en_coord_image | 33 points en coordonnées image corrigées ; suivi d'un Filter One Euro (Filter per Sample = On) | — |
+| 02_body_local_feat.py | body_local_feat | repère du corps 2D + features de posture (8 points + 6 angles) | `/body` (134), `/body/feat` (30) |
+| 03_body3d_feat.py | body3d_feat | repère du tronc 3D, 24 features (directions des bras, poignets, distances, inclinaison, torsion), One Euro par axe | `/body3d/feat` (25) |
+| 04_body3d_axes.py | body3d_axes | extrémités des axes du repère du tronc pour les dessiner sur l'image | — |
+| 05_head_pose.py | script1 | yaw / pitch / roll de la tête, états à hystérésis, calibration, seuils réglables | `/head` (8) |
+| 06_body_profile.py | — | orientation du corps : yaw, profile, facing | — |
+| 07_hands_open.py | hands_open | ouverture des mains (angles 3D), fermée/ouverte avec hystérésis, distance des auriculaires | — |
+| 08_hands_points_feat.py | hands_points_feat | points des deux mains (132) + 35 features de forme par main (70) | `/hands` (132), `/hands/feat` (70) |
+| 09_baguette_stroke.py | baguette_stroke | frappes de poignet : intensité, type de coup, prise, rejet des rotations, déclenchement anticipé | `/stroke`, `/stroke/type`, `/percu` |
+| 10_draw_stroke.py | draw_stroke | tracés pour l'unistroke : poing fermé = début, main ouverte = fin | `/draw/start`, `/draw/point`, `/draw/stroke`, `/draw/cancel` |
+| 11_virtual_imu.py | virtual_imu | 4 capteurs virtuels (paume et index, deux mains) : vitesse, accélération, gyroscope, enveloppe et indice de rotation | `/<ID>/raw` (R-IoT BITalino, 22), `/vimu/<capteur>`, `/vimu/hit` |
+| outils/mp_rate.py | mp_rate | cadence réelle de MediaPipe | — |
+| outils/hands_table.py | (Script DAT) | hand_results en tableau | — |
+| outils/json_table.py | (Script DAT) | n'importe quel JSON en tableau, avec filtre | — |
+| outils/print_helpers.py | (Execute DATs) | impressions périodiques dans le Textport | — |
+
+Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui imprime l'ordre exact des valeurs.
+
+### Détails utiles
+
+- **/head** : yaw pitch roll (float), yaw_state pitch_state roll_state (−1/0/1), ok, calibrated. Recalibrer en début de session. Yaw ≈ ±0.3 à 0.5 vers 45°, ±0.7 à 0.9 de profil.
+- **/body/feat** : pour un classifieur, utiliser les 22 valeurs x, y et angles, **sans les visibilités**.
+- **/hands/feat** : forme seule = les 28 premières valeurs de chaque main ; avec orientation = les 34 ; `valid` n'est pas une feature.
+- **/stroke** : `side(0 g, 1 d) vel_norm vel_deg pre_amp grip`. **/stroke/type** : `side type(0 full, 1 down, 2 tap, 3 up) pre_amp post_amp`, environ 120 ms après la frappe.
+- **virtual_imu, format R-IoT** : 0-2 acc (g, gravité incluse, repère de la main), 3-5 gyro (°/s ÷ 1000), 6-8 mag fictif, 9 temp, 10 bouton 1 = main fermée, 11 bouton 2 = déclenchement, 12 analog 1 = enveloppe de rotation, 13 analog 2 = indice de rotation (0 translation, 1 rotation), 14-17 quaternion, 18-21 angles. ID par défaut : 11 12 21 22 (l_paume l_index r_paume r_index).
+- **Retrouver les points d'une main en 21 échantillons** : Select `h1:*:x h1:*:y h1:*:z` → Shuffle « Sequence Every N Channels » N = 21 → Rename `* → x y z`.
+
+## 4. Max (dossier `max/`)
+
+- **unistroke.js** (`[jsui]` ou `[v8ui]`) : reconnaissance $1 des tracés, dessin, apprentissage.
+  - messages : `learn <nom>`, `undo`, `forget <nom>`, `clear`, `erase`, `rotate 0|1`, `npoints n`, `reject s`, `minmargin m`, `params`, `dump`, `info`, `savedict` / `loaddict`, `dumpdataset k`, `augmentparams …`, `view cx cy r`, `mbegin`, `mpoint x y`, `mstroke n x1 y1 …`.
+  - sorties : 0 vecteur normalisé (N×2) pour FluCoMa · 1 `nom score` (ou `unknown`, `ambiguous`) · 2 infos · 3 `top …`, `margin …`, `example …`.
+  - patch de liaison avec draw_stroke : `[route /draw/start /draw/point /draw/stroke /draw/cancel]` → `mbegin` / `[zl slice 1]`→`[prepend mpoint]` / `[zl slice 1 @zlmaxsize 4096]`→`[prepend mstroke]` / `erase` ; `[loadbang]`→`view 0 0 2`.
+- **vimu-sampler/** (3 fichiers dans le même dossier, ouvrir `vimu-sampler.maxpat`) : glisser un dossier de sons ; chaque main joue un son avec la rotation, modes 1 main-bouton, 2 archet, 3 déclenchement. Brancher son `[udpreceive]` sur `[route /vimu/l_palm /vimu/r_palm]`.
+
+## 5. Résultats des tests et décisions
+
+### Frappes (frappes_test1 à 5)
+- Le signal le plus fiable est l'**inclinaison du pouce** (posture de jeu : doigts repliés, pouce tendu posé dessus, prise hybride, mains nues).
+- Réglages retenus : descente 30 °/s, vitesse min 100 °/s, amplitude min 12°, intervalle min 120 ms, arrêt relatif 0.25, intensité 1 à 800 °/s, tolérance de perte 300 ms.
+- La main est souvent perdue au point le plus rapide (flou) : améliorer l'éclairage et la vitesse d'obturation.
+- Le pouce ne se mesure pas bien pour la posture (pliure, distance) : posture = pliure des doigts seulement, maintenue 300 ms.
+- Rotations de la main : rejet par cohérence paume/pouce (≥ 0.3) et redressement de la paume (≤ 20°). La rotation autour de l'avant-bras n'est **pas** discriminante (elle varie aussi dans les vraies frappes) : réglée à 180 = ignorée.
+- Déclenchement anticipé possible (gain 50 à 200 ms), au prix d'une intensité sous-estimée.
+- Pour du jeu rythmique serré, la caméra reste trop lente : combiner avec un capteur rapide (piézo, R-IoT) pour l'instant de frappe, MediaPipe pour qualifier le geste.
+
+### Reconnaissance de tracés et de formes
+- $1 (unistroke) : son score n'est pas une probabilité ; un bon tracé donne 0.90 à 0.95. Seuils : `reject` ≈ 0.88, `minmargin` ≈ 0.05.
+- MLP FluCoMa : très sûr de lui même sur des gestes inconnus (un 4 reconnu « 1 » à 98 %). **$1 sert de garde-fou** (le geste est-il connu ?), le MLP choisit la classe (score ≥ 0.75 sur le vecteur normalisé ; un score ≥ 0.75 implique un écart ≥ 0.5). Pas de classe `rien` pour l'instant.
+- Le vecteur de probabilités s'obtient en transférant les poids du classifieur dans un `fluid.mlpregressor~`.
+- Écart 1er − 2e (≥ 0.3) = critère simple « au-dessus et seul ». L'entropie ne correspond pas au critère ; l'asymétrie et le kurtosis voient la solitude mais pas la hauteur.
+- Pour 20 à 30 gestes : gestes très distincts, sous-ensembles de 4 à 8 actifs par section, ou combinaisons tracé d'une main × posture de l'autre ; ~10 tracés réels par geste + variantes ; MLP `64 32` ; mesurer une matrice de confusion tôt.
+- Postures du corps (MLP) : standardiser (`fluid.robustscale~` ou `fluid.standardize~`) et retirer les visibilités du dataset.
+- `npoints` : 32, ou 48 à 64 pour des figures complexes ; plus n'apporte rien à 25 Hz.
+
+## 6. Composition
+
+- Documents : « Composer avec le geste » (vocabulaire, six stratégies, œuvres de référence) — https://claude.ai/artifact/SgTmUBkTsV1PBeuKHaJRvX ; « Sine : sonorités et adaptation » — https://claude.ai/artifact/MP3Q19EwkfwdYwutPCgozS.
+- Tableur `composition/composition_gestes.xlsx` : vocabulaire gestuel, stratégies (A à H), références, modèle de partition. Cases jaunes à compléter.
+- Principe : la forme repose sur les gestes sûrs (postures, tête, main ouverte/fermée, flux), l'expression sur les gestes imparfaits (frappe, tracé) ; transitions doublement confirmées ; sortie de secours ; écrire avec le retard.
+- **Sine** (pièce gestuelle, 24 figures, mains nues, poing fermé = son) : rouge = main droite, bleu = gauche, magenta = point commun aux deux mains ; ordre fixé, durées libres ; tracé projetable. Pistes : deux sinus dont le battement suit la distance des mains (fusion au point magenta), trait lu comme une bande, suivi de partition plutôt que reconnaissance libre.
+
+## 7. Pistes en cours (à reprendre)
+
+1. **Relations entre les deux mains** (pour Sine) : distance normalisée, rencontre avec hystérésis, mouvement parallèle ou contraire, synchronie, vitesse relative ; + petit patch Max de deux sinus qui battent.
+2. **vimu-sampler** : mode archet à revoir (variantes A : le son n'avance que pendant le geste ; B : vitesse de rotation = vitesse de lecture ; C : sans boucle) ; contrôle de la vitesse (courbe en octaves avec min/max, inertie « volant », position pilotée par l'angle, `@timestretch` de groove~).
+3. **virtual_imu** : vérifier avec de vraies données (bruit au repos, sens des axes, 1 g au repos, fausses rotations en geste rapide).
+4. **Mode test** dans unistroke.js : matrice de confusion automatique.
+5. **Gestes à écrire** : quantité de mouvement, immobilité, contraction du corps.
+6. **body3d_feat** : vérifier les signes (bras sur le côté, devant), comparer au modèle 2D dans le classifieur ; un `valid` par bras.
+
+## 8. Reprendre le travail dans une nouvelle conversation
+
+Joindre (ou mettre dans un Projet Claude) ce document et les fichiers concernés, puis dire sur quoi on travaille. Indiquer les noms réels des opérateurs dans le patch s'ils diffèrent de ceux du tableau.
