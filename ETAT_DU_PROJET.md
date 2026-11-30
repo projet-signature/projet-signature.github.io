@@ -1,4 +1,4 @@
-# Projet MediaPipe · TouchDesigner · Max — état au 29.11.2026
+# Projet MediaPipe · TouchDesigner · Max — état au 30.11.2026
 
 Détection du corps, de la tête et des mains avec MediaPipe dans TouchDesigner, envoi en OSC vers Max/MSP, pour des pièces de musique étendue (geste, reconnaissance de postures et de tracés, frappes, capteurs virtuels).
 
@@ -12,6 +12,9 @@ Ce document résume les conventions, les scripts, les réglages trouvés par les
 - **Cadence mesurée** : 21 à 25 nouvelles données par seconde (script `mp_rate`). Les scripts sont écrits pour fonctionner aussi à 60 Hz (seuils en unités physiques, temps réel entre deux données).
 - **Latence totale** geste → son : environ 250 à 400 ms (surtout la chaîne vidéo). Les scripts n'ajoutent que 20 à 50 ms.
 - **OSC** : chaque script qui envoie choisit son **OSC Out DAT** dans son panneau de paramètres (page OSC). Pas de port dans les scripts : le routage se fait dans Max.
+  - Dans le patch : `oscout2` (port 10301) pour tous les scripts récents ; `oscout3` (port 10004) pour l'état des mains (07, via `script_envoie_vers_oscout3`) et les frappes v1 (`/hit1`, `/hit7`) ; `oscout1` (OSC Out CHOP, port 10101), ancienne chaîne, à ne plus utiliser.
+  - **Retour Max → TD** : `oscin2` (port 10303) écrit chaque adresse reçue dans `table1` ; `/text <texte>` s'affiche dans `text5` (n'importe quelle information envoyée par Max).
+  - Après **Setup Parameters**, rechoisir `oscout2` dans « DAT OSC Out » (la valeur par défaut du code est encore `oscout1`, sauf pour le script 12).
 - **Garder les scripts actifs** : un CHOP Execute DAT vide (Value Change activé) qui surveille chaque script, sinon un CHOP sans viewer ne cuit plus et n'envoie plus d'OSC.
 
 ## 2. Conventions communes
@@ -28,23 +31,27 @@ Ce document résume les conventions, les scripts, les réglages trouvés par les
 
 Chaque fichier se colle dans le DAT de callbacks d'un Script CHOP (ou DAT), puis **Setup Parameters** si le script a des paramètres. Setup Parameters remet les valeurs par défaut : reporter d'abord ses réglages dans le code. Les paramètres sont sauvegardés avec le projet `.toe`.
 
-| Fichier | Nom dans le patch | Rôle | OSC |
+| Fichier | Nom dans le patch (version de travail) | Rôle | OSC |
 |---|---|---|---|
 | 01_pose_image.py | script_pose_en_coord_image | 33 points en coordonnées image corrigées ; suivi d'un Filter One Euro (Filter per Sample = On) | — |
-| 02_body_local_feat.py | body_local_feat | repère du corps 2D + features de posture (8 points + 6 angles) | `/body` (134), `/body/feat` (30) |
-| 03_body3d_feat.py | body3d_feat | repère du tronc 3D, 24 features (directions des bras, poignets, distances, inclinaison, torsion), One Euro par axe | `/body3d/feat` (25) |
-| 04_body3d_axes.py | body3d_axes | extrémités des axes du repère du tronc pour les dessiner sur l'image | — |
-| 05_head_pose.py | script1 | yaw / pitch / roll de la tête, états à hystérésis, calibration, seuils réglables | `/head` (8) |
-| 06_body_profile.py | — | orientation du corps : yaw, profile, facing | — |
-| 07_hands_open.py | hands_open | ouverture des mains (angles 3D), fermée/ouverte avec hystérésis, distance des auriculaires | — |
-| 08_hands_points_feat.py | hands_points_feat | points des deux mains (132) + 35 features de forme par main (70) | `/hands` (132), `/hands/feat` (70) |
+| 02_body_local_feat.py | script_coordonnees_locales_dyn_and_features | repère du corps 2D + features de posture (8 points + 6 angles) | `/body` (134), `/body/feat` (30) |
+| 03_body3d_feat.py | script_body3d_features (ajouter un CHOP Execute) | repère du tronc 3D, 24 features (directions des bras, poignets, distances, inclinaison, torsion), One Euro par axe | `/body3d/feat` (25) |
+| 04_body3d_axes.py | (pas dans le patch) | extrémités des axes du repère du tronc pour les dessiner sur l'image | — |
+| 05_head_pose.py | script_head_yaw_pitch_roll | yaw / pitch / roll de la tête, états à hystérésis, calibration, seuils réglables | `/head` (8) |
+| 06_body_profile.py | (pas dans le patch) | orientation du corps : yaw, profile, facing | — |
+| 07_hands_open.py | script_hands_status_with_pinky_dist | ouverture des mains (angles 3D), fermée/ouverte avec hystérésis, distance des auriculaires | via `script_envoie_vers_oscout3` : `/left_open` `/left_closed` … `/pinky_dist` (port 10004) |
+| 08_hands_points_feat.py | script_hands_points_and_features | points des deux mains (132) + 35 features de forme par main (70) | `/hands` (132), `/hands/feat` (70) |
 | 09_baguette_stroke.py | baguette_stroke | frappes de poignet : intensité, type de coup, prise, rejet des rotations, déclenchement anticipé | `/stroke`, `/stroke/type`, `/percu` |
-| 10_draw_stroke.py | draw_stroke | tracés pour l'unistroke : poing fermé = début, main ouverte = fin | `/draw/start`, `/draw/point`, `/draw/stroke`, `/draw/cancel` |
-| 11_virtual_imu.py | virtual_imu | 4 capteurs virtuels (paume et index, deux mains) : vitesse, accélération, gyroscope, enveloppe et indice de rotation | `/<ID>/raw` (R-IoT BITalino, 22), `/vimu/<capteur>`, `/vimu/hit` |
-| outils/mp_rate.py | mp_rate | cadence réelle de MediaPipe | — |
-| outils/hands_table.py | (Script DAT) | hand_results en tableau | — |
-| outils/json_table.py | (Script DAT) | n'importe quel JSON en tableau, avec filtre | — |
+| 10_draw_stroke.py | script_draw_stroke | tracés pour l'unistroke : poing fermé = début, main ouverte = fin | `/draw/start`, `/draw/point`, `/draw/stroke`, `/draw/cancel` |
+| 11_virtual_imu.py | script_virtual_imu | 4 capteurs virtuels (paume et index, deux mains) : vitesse, accélération, gyroscope, enveloppe et indice de rotation | `/<ID>/raw` (R-IoT BITalino, 22), `/vimu/<capteur>`, `/vimu/hit` |
+| 12_body_still.py | (nouveau) | immobilité du corps (vitesse sur une fenêtre de 300 ms, hystérésis, maintien) ; déclenche la reconnaissance de posture dans Max | `/body/still` state motion durée |
+| (pas encore dans le dépôt) | script_detecte_farppe_main_droite / script_detecte_frappe_main_gauche | frappes v1 du bras : rebroussement de la vitesse du poignet, frappes vers l'extérieur (référence : nez), 11 descripteurs ; à reprendre en `12_arm_strike` | `/hit1` (droite), `/hit7` (gauche), port 10004 |
+| outils/mp_rate.py | script2 | cadence réelle de MediaPipe | — |
+| outils/hands_table.py | script1 (Script DAT) | hand_results en tableau | — |
+| outils/json_table.py | script2_generic_view_of_a_json (Script DAT) | n'importe quel JSON en tableau, avec filtre | — |
 | outils/print_helpers.py | (Execute DATs) | impressions périodiques dans le Textport | — |
+| outils/export_patch.py | (Text DAT, Run Script) | exporte la structure du patch (`_export/patch_export.json`, `patch_plan.txt`) pour analyse | — |
+| outils/archiver.py, archiver_terminer.py | (Text DAT, Run Script) | range des blocs d'opérateurs dans un COMP `archives` désactivé (simulation d'abord) | — |
 
 Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui imprime l'ordre exact des valeurs.
 
@@ -63,6 +70,8 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
   - messages : `learn <nom>`, `undo`, `forget <nom>`, `clear`, `erase`, `rotate 0|1`, `npoints n`, `reject s`, `minmargin m`, `params`, `dump`, `info`, `savedict` / `loaddict`, `dumpdataset k`, `augmentparams …`, `view cx cy r`, `mbegin`, `mpoint x y`, `mstroke n x1 y1 …`.
   - sorties : 0 vecteur normalisé (N×2) pour FluCoMa · 1 `nom score` (ou `unknown`, `ambiguous`) · 2 infos · 3 `top …`, `margin …`, `example …`.
   - patch de liaison avec draw_stroke : `[route /draw/start /draw/point /draw/stroke /draw/cancel]` → `mbegin` / `[zl slice 1]`→`[prepend mpoint]` / `[zl slice 1 @zlmaxsize 4096]`→`[prepend mstroke]` / `erase` ; `[loadbang]`→`view 0 0 2`.
+- **Reconnaissance de posture** (patch FluCoMa, à verser dans le dépôt) : reçoit `/body/feat` (22 valeurs x, y et angles, sans les visibilités), `fluid.mlpclassifier~ @hiddenlayers 16 8 @activation 1 @learnrate 0.05 @maxiter 1000` ; renvoie le nom de la posture à TD par `/text` (port 10303). Avec le script 12 : classer le dernier `/body/feat` reçu quand `/body/still 1` arrive.
+- Ancien mécanisme (archivé dans `relative_wrists_pos`, ne cuisait plus) : immobilité en dB par image → `/pose_delta` (28 valeurs) → Max → `/text` → `text5`, fondu par un Trigger CHOP (release 2 s) sur la Font Alpha.
 - **vimu-sampler/** (3 fichiers dans le même dossier, ouvrir `vimu-sampler.maxpat`) : glisser un dossier de sons ; chaque main joue un son avec la rotation, modes 1 main-bouton, 2 archet, 3 déclenchement. Brancher son `[udpreceive]` sur `[route /vimu/l_palm /vimu/r_palm]`.
 
 ## 5. Résultats des tests et décisions
@@ -94,11 +103,14 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 
 ## 7. Pistes en cours (à reprendre)
 
+0. **Organisation** : une **version de travail** complète du `.toe` (rien n'est supprimé) et une **version à distribuer** fabriquée par script à partir d'une liste de ce qu'on garde (vérification des dépendances, scripts identiques au dépôt, chemins personnels retirés), publiée sur GitHub (https://projet-signature.github.io, dépôt `projet-signature/projet-signature.github.io`). Le 30.11.2026 : archivage d'essai (copie « workshop ») de 63 opérateurs ; à refaire en script de distribution. Corrections à faire dans la version de travail : CHOP Execute pour `script_body3d_features`, Font Alpha de `text5`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), plugin en v0.4.3.
+0. **Patchs Max** : rassembler, mettre au propre et verser dans le dépôt (reconnaissance de posture FluCoMa, réception des ports 10004, 10101, 10301) ; la documentation doit lister les traitements faits dans Max.
+
 1. **Relations entre les deux mains** (pour Sine) : distance normalisée, rencontre avec hystérésis, mouvement parallèle ou contraire, synchronie, vitesse relative ; + petit patch Max de deux sinus qui battent.
 2. **vimu-sampler** : mode archet à revoir (variantes A : le son n'avance que pendant le geste ; B : vitesse de rotation = vitesse de lecture ; C : sans boucle) ; contrôle de la vitesse (courbe en octaves avec min/max, inertie « volant », position pilotée par l'angle, `@timestretch` de groove~).
 3. **virtual_imu** : vérifier avec de vraies données (bruit au repos, sens des axes, 1 g au repos, fausses rotations en geste rapide).
 4. **Mode test** dans unistroke.js : matrice de confusion automatique.
-5. **Gestes à écrire** : quantité de mouvement, immobilité, contraction du corps.
+5. **Gestes à écrire** : quantité de mouvement, contraction du corps (immobilité : script 12, à tester).
 6. **body3d_feat** : vérifier les signes (bras sur le côté, devant), comparer au modèle 2D dans le classifieur ; un `valid` par bras.
 
 ## 8. Reprendre le travail dans une nouvelle conversation
