@@ -2,21 +2,29 @@
 # Type : Script CHOP — coller dans son DAT de callbacks, puis Setup Parameters.
 # Entrée : la sortie de body_local_feat (02), 33 échantillons, canaux x y (repère du corps)
 #   et visibility (branchée en entrée, ou choisie dans "CHOP corps").
-# Détecte l'immobilité du corps, pour déclencher par exemple une reconnaissance de posture dans Max.
-#   mouvement = déplacement des points choisis sur une fenêtre de temps (300 ms par défaut),
+# Mesure le mouvement du corps et détecte ses arrêts, même brefs : sert à valider une posture
+# reconnue dans Max (« on voit le petit arrêt »), et comme quantité de mouvement.
+#   mouvement = déplacement des points choisis sur une fenêtre de temps (200 ms par défaut),
 #   divisé par sa durée : une vitesse en unités de corps par seconde
 #   (1 unité = la diagonale moyenne du tronc), moyenne ou maximum, lissée.
 #   La fenêtre évite que le petit tremblement de MediaPipe passe pour du mouvement ;
 #   immobile si le mouvement reste sous « Seuil immobile » pendant « Durée de maintien » ;
 #   de nouveau en mouvement au-dessus de « Seuil mouvement » (hystérésis).
+#   « Calibrer le repos » : rester immobile 2 s ; les deux seuils sont réglés d'après le tremblement mesuré
+#   (seuil immobile = repos max × 1,5 ; seuil mouvement = seuil immobile × 1,8). À refaire si la caméra,
+#   l'éclairage ou la distance changent.
 #   Le calcul ne se fait qu'à l'arrivée d'une nouvelle donnée (indépendant de la cadence de TD).
 # Sortie CHOP : 1 échantillon : motion still still_time onset valid
 #   still : 0 / 1 ; onset : 1 pendant une seule cuisson, au début de l'immobilité ;
 #   still_time : durée de l'immobilité en cours (s).
 # Affichage avec fondu : still → Trigger CHOP (Attack 0.02, Sustain 1, Release 2) → alpha du texte.
-# OSC : /body/still  state(1 début, 0 fin) motion duree(s)
-#   En mode « continu », le message state 1 est aussi répété pendant l'immobilité.
-#   Dans Max : sur state 1, classer le dernier /body/feat reçu.
+# OSC :
+#   /body/motion  motion still    à chaque nouvelle donnée (quantité de mouvement, en u/s)
+#   /body/still   state(1 début, 0 fin) motion duree(s)   au début et à la fin de chaque arrêt
+#     (en mode « continu », state 1 est aussi répété pendant l'arrêt).
+# Dans Max : classer /body/feat en continu, garder la dernière classe stable (2 ou 3 fois de suite) ;
+#   /body/still 1 = la valider ; la durée reçue avec state 0 distingue un petit arrêt d'une pose tenue ;
+#   ou décider soi-même avec /body/motion (point de passage ou arrêt marqué).
 # Version du 30.11.2026.
 
 import math
@@ -60,17 +68,21 @@ def onSetupParameters(scriptOp):
     _str(page,   'Points',    'Points surveillés (index)', '11 12 13 14 15 16 23 24')
     _float(page, 'Minvis',    'Visibilité min',            0.5,  0.0, 1.0)
     _menu(page,  'Measure',   'Mesure', ['mean', 'max'], ['Moyenne des points', 'Point le plus rapide'], 'mean')
-    _float(page, 'Window',    'Fenêtre de mesure (ms)',    300.0, 40.0, 1000.0)
-    _float(page, 'Smooth',    'Lissage (ms)',              100.0, 0.0, 1000.0)
+    _float(page, 'Window',    'Fenêtre de mesure (ms)',    150.0, 40.0, 1000.0)
+    _float(page, 'Smooth',    'Lissage (ms)',              40.0, 0.0, 1000.0)
     _float(page, 'Stillon',   'Seuil immobile (u/s)',      0.08, 0.0, 1.0)
     _float(page, 'Stilloff',  'Seuil mouvement (u/s)',     0.15, 0.0, 2.0)
-    _float(page, 'Hold',      'Durée de maintien (ms)',    250.0, 0.0, 2000.0)
+    _float(page, 'Hold',      'Durée de maintien (ms)',    100.0, 0.0, 2000.0)
     _float(page, 'Losstol',   'Tolérance de perte (ms)',   300.0, 0.0, 2000.0)
+    page.appendPulse('Calibrate', label='Calibrer le repos (2 s immobile)')
+    _float(page, 'Calfactor', 'Calibration : seuil immobile = repos ×', 1.5, 1.0, 4.0)
 
     page = scriptOp.appendCustomPage('OSC')
     _dat(page,    'Oscdat',   'DAT OSC Out', 'oscout2')
     _toggle(page, 'Oscsend',  'Envoyer',     True)
-    _str(page,    'Addr',     'Adresse',     '/body/still')
+    _str(page,    'Addr',     'Adresse des arrêts',  '/body/still')
+    _toggle(page, 'Motionsend', 'Envoyer le mouvement en continu', True)
+    _str(page,    'Motionaddr', 'Adresse du mouvement', '/body/motion')
     _menu(page,   'Sendmode', 'Envoi', ['changes', 'continuous'],
           ['Début et fin', 'Continu pendant l\'immobilité'], 'changes')
     _float(page,  'Repeat',   'Intervalle en continu (ms)', 200.0, 0.0, 2000.0)
@@ -78,8 +90,12 @@ def onSetupParameters(scriptOp):
     return
 
 def onPulse(par):
+    if par.name == 'Calibrate':
+        par.owner.storage['cal'] = {'t0': absTime.seconds, 'max': 0.0}
+        print(par.owner.name, ': calibration, rester immobile 2 s…')
     if par.name == 'Printnames':
         print(par.owner.par.Addr.eval(), ': state(1 début, 0 fin) motion(u/s) duree(s)')
+        print(par.owner.par.Motionaddr.eval(), ': motion(u/s) still(0/1)')
     return
 
 # ---------- calcul ----------
@@ -171,19 +187,34 @@ def onCook(scriptOp):
 
     S['st'] = st
 
+    # calibration du repos : mouvement maximal pendant 2 s d'immobilité
+    cal = S.get('cal')
+    if cal is not None:
+        if fresh:
+            cal['max'] = max(cal['max'], st['motion'])
+        if now - cal['t0'] >= 2.0:
+            on = round(max(0.01, cal['max'] * P_.Calfactor.eval()), 3)
+            P_.Stillon = on
+            P_.Stilloff = round(on * 1.8, 3)
+            print(scriptOp.name, ': repos max', round(cal['max'], 3), 'u/s → seuil immobile', on,
+                  ', seuil mouvement', P_.Stilloff.eval())
+            S['cal'] = None
+
     still_time = (now - st['t_still']) if st['still'] else 0.0
     for name, val in (('motion', st['motion']), ('still', st['still']),
                       ('still_time', still_time), ('onset', onset), ('valid', int(valid))):
         scriptOp.appendChan(name)[0] = val
 
     # ---------- envoi OSC ----------
-    if msgs and P_.Oscsend.eval():
+    if (msgs or fresh) and P_.Oscsend.eval():
         osc = P_.Oscdat.eval()
         if osc is None:
             return
         if not hasattr(osc, 'sendOSC'):
             debug('Oscdat doit être un OSC Out DAT, pas', osc.OPType)
             return
+        if fresh and P_.Motionsend.eval():
+            osc.sendOSC(P_.Motionaddr.eval(), [float(st['motion']), int(st['still'])])
         for state, m, d in msgs:
             osc.sendOSC(P_.Addr.eval(), [int(state), float(m), float(d)])
             if state:
