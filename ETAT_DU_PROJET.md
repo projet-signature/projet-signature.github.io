@@ -45,7 +45,7 @@ Chaque fichier se colle dans le DAT de callbacks d'un Script CHOP (ou DAT), puis
 | 10_draw_stroke.py | script_draw_stroke | tracés pour l'unistroke : poing fermé = début, main ouverte = fin | `/draw/start`, `/draw/point`, `/draw/stroke`, `/draw/cancel` |
 | 11_virtual_imu.py | script_virtual_imu | 4 capteurs virtuels (paume et index, deux mains) : vitesse, accélération, gyroscope, enveloppe et indice de rotation | `/<ID>/raw` (R-IoT BITalino, 22), `/vimu/<capteur>`, `/vimu/hit` |
 | 12_body_still.py | (nouveau) | immobilité du corps (vitesse sur une fenêtre de 300 ms, hystérésis, maintien) ; déclenche la reconnaissance de posture dans Max | `/body/still` state motion durée |
-| (pas encore dans le dépôt) | script_detecte_farppe_main_droite / script_detecte_frappe_main_gauche | frappes v1 du bras : rebroussement de la vitesse du poignet, frappes vers l'extérieur (référence : nez), 11 descripteurs ; à reprendre en `12_arm_strike` | `/hit1` (droite), `/hit7` (gauche), port 10004 |
+| (pas encore dans le dépôt) | script_detecte_farppe_main_droite / script_detecte_frappe_main_gauche | frappes v1 du bras : rebroussement de la vitesse du poignet, frappes vers l'extérieur (référence : nez), 11 descripteurs ; à reprendre en `13_arm_strike` | `/hit1` (droite), `/hit7` (gauche), port 10004 |
 | outils/mp_rate.py | script2 | cadence réelle de MediaPipe | — |
 | outils/hands_table.py | script1 (Script DAT) | hand_results en tableau | — |
 | outils/json_table.py | script2_generic_view_of_a_json (Script DAT) | n'importe quel JSON en tableau, avec filtre | — |
