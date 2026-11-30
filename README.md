@@ -2,12 +2,15 @@
 
 Détection du geste avec MediaPipe dans TouchDesigner, envoi en OSC (Open Sound Control) vers Max 9, pour des pièces de musique étendue : postures, tête, mains, frappes, tracés, capteurs virtuels.
 
+**Documentation : https://projet-signature.github.io** (ce que chaque script envoie, réglages, référence OSC).
+
 ## Contenu
 
 | Dossier | Contenu |
 |---|---|
 | `touchdesigner/` | scripts Python à coller dans les Script CHOP / DAT (01 à 11) et petits outils (`outils/`) |
 | `max/` | `unistroke.js` (reconnaissance de tracés $1) et `vimu-sampler/` (sampler piloté par les capteurs virtuels) |
+| `site/`, `_atelier/` | sources et générateur du site de documentation |
 | `ETAT_DU_PROJET.md` | conventions, scripts, messages OSC, réglages et résultats des tests |
 
 ## Chaîne technique

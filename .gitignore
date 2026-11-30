@@ -23,3 +23,6 @@ __pycache__/
 
 # Exports d'analyse du patch (export_patch.py)
 _export/
+
+# site construit
+_site/

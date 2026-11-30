@@ -4,7 +4,7 @@
 #   et visibility (branchée en entrée, ou choisie dans "CHOP corps").
 # Mesure le mouvement du corps et détecte ses arrêts, même brefs : sert à valider une posture
 # reconnue dans Max (« on voit le petit arrêt »), et comme quantité de mouvement.
-#   mouvement = déplacement des points choisis sur une fenêtre de temps (200 ms par défaut),
+#   mouvement = déplacement des points choisis sur une fenêtre de temps (150 ms par défaut),
 #   divisé par sa durée : une vitesse en unités de corps par seconde
 #   (1 unité = la diagonale moyenne du tronc), moyenne ou maximum, lissée.
 #   La fenêtre évite que le petit tremblement de MediaPipe passe pour du mouvement ;
