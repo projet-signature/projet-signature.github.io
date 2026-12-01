@@ -55,6 +55,18 @@ def scope_signature(ntabs, label='40 ms / div'):
             f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet"><path class="tr" d="{g["d"]}"/>{extra}'
             f'</svg>{marks}<span class="div">{label}</span></div>')
 
+def logo_svg():
+    """La signature en trait fin, pour le logo en haut de chaque page (lignes médianes de la signature manuscrite)."""
+    import json as _j
+    g = _j.loads((ROOT / '_atelier' / 'signature.json').read_text())
+    xs = [float(v) for c in g['center'] for v in re.findall(r'(-?[\d.]+) -?[\d.]+', c)]
+    ys = [float(v) for c in g['center'] for v in re.findall(r'-?[\d.]+ (-?[\d.]+)', c)]
+    x0, x1, y0, y1 = min(xs) - 3, max(xs) + 3, min(ys) - 3, max(ys) + 3
+    paths = ''.join(f'<path d="{c}"/>' for c in g['center'])
+    cx, cy, r = g['circles'][0] if g.get('circles') else (0, 0, 0)
+    return (f'<svg class="logo" viewBox="{x0:.0f} {y0:.0f} {x1-x0:.0f} {y1-y0:.0f}" role="img" aria-label="SigNature">'
+            f'{paths}<circle cx="{cx}" cy="{cy}" r="{r}"/></svg>')
+
 def scope(seed, H=180, label='40 ms / div', taps=(), ntabs=0):
     f = trace_f(seed, H=H)
     if ntabs:   # traits alignés sur des colonnes : i/n de la largeur + 18 px (comme le texte des colonnes)
@@ -83,7 +95,7 @@ def shell(title, depth, here, body):
 </head>
 <body>
 <div class="wrap">
-<header class="top"><span class="home"><a href="{r}index.html">SigNature<span class="tilde">~</span></a>{crumb}</span><nav class="topnav">{nav}</nav></header>
+<header class="top"><span class="home"><a href="{r}index.html">{LOGO}</a>{crumb}</span><nav class="topnav">{nav}</nav></header>
 {body}
 <footer><span>SigNature · composition gestuelle · Gilbert Nouno</span><span>{LIC}</span></footer>
 </div>
@@ -366,6 +378,8 @@ def text_page(name):
     write(f'{name}/index.html', shell(f'{title} · SigNature', 1, name, body))
 
 def main():
+    global LOGO
+    LOGO = logo_svg()
     spec = yaml.safe_load((ROOT / 'site' / 'scripts.yaml').read_text())
     if OUT.exists():
         shutil.rmtree(OUT)

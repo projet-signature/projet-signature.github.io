@@ -153,7 +153,15 @@ def wave(xa,xb,y_end,into,ph,slope,ncyc,seed):
 win=wave(0,start[0],start[1],True,0.9,slope_in,7,3); wout=wave(end[0],W,end[1],False,2.1,slope_out,9,5)
 fmt=lambda P:'M'+' L'.join(f'{x:.1f} {y:.1f}' for x,y in P)
 dot=T(B['dots'][0])
-data={'d':fmt(win)+' '+fmt(wout),'ink':ink,'circles':[[round(dot[0],1),round(dot[1],1),3.0]],
+# lignes médianes des traits, dans l'ordre d'écriture (de gauche à droite), pour l'animation et le logo
+order=[]
+for k,p in enumerate(strokes):
+    q=p if p[0][0]<=p[-1][0] else p[::-1]
+    if k==ks: q=p if es==0 else p[::-1]          # la queue du S part de l'onde d'entrée
+    order.append((min(x for x,y in q),q))
+order.sort(key=lambda t:t[0])
+data={'d':fmt(win)+' '+fmt(wout),'win':fmt(win),'wout':fmt(wout),'center':[fmt(q) for _,q in order],
+      'pen':{'start':[round(start[0],1),round(start[1],1)],'end':[round(end[0],1),round(end[1],1)],'slope_in':round(slope_in,3),'slope_out':round(slope_out,3)},'ink':ink,'circles':[[round(dot[0],1),round(dot[1],1),3.0]],
       'pts':[[round(x,1),round(y,1)] for x,y in win[::2]+[q for s in strokes for q in s[::2]]+wout[::2]],
       'source':'signature manuscrite de Gilbert Nouno (photo vectorisée : ligne médiane du trait, lissée, épaissie à la plume)'}
 (HERE.parent/'signature.json').write_text(json.dumps(data))

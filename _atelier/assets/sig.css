@@ -305,3 +305,6 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 .scope .pt{fill:var(--acc)}
 @media(max-width:620px){.scope.sig .div{display:none}}
 .scope .ink{fill:var(--acc);stroke:none}
+/* logo : la signature en trait fin */
+.top .logo{display:block;height:34px;width:auto;fill:none;stroke:var(--ink);stroke-width:4.2;stroke-linecap:round;stroke-linejoin:round;margin:-8px 0 -6px}
+.top a:hover .logo{stroke:var(--acct)}
