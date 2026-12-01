@@ -1,4 +1,4 @@
-# SigNature · MediaPipe · TouchDesigner · Max — état au 01.12.2026
+# SigNature · MediaPipe · TouchDesigner · Max — état au 02.12.2026
 
 Détection du corps, de la tête et des mains avec MediaPipe dans TouchDesigner, envoi en OSC vers Max/MSP, pour des pièces de musique étendue (geste, reconnaissance de postures et de tracés, frappes, capteurs virtuels).
 
@@ -134,7 +134,8 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 - **Générateur** : `_atelier/build.py` (même principe et même feuille de style qu'EMC Studio, accent bleu ciel, `_atelier/assets/sig.css`).
   - `site/scripts.yaml` : une entrée par script (résumé, entrées, sorties, messages OSC valeur par valeur, notes) ; les totaux sont vérifiés.
   - Les tableaux de réglages sont lus dans le code des scripts (`onSetupParameters`).
-  - `site/pages/*.md` : À propos, Œuvres, Événements, Démarrer, Conventions (avec le schéma de la chaîne : `<!-- chaine -->`), Tests, Patch.
+  - `site/pages/*.md` : À propos, Œuvres, Événements, Démarrer, Conventions (avec le schéma de la chaîne : `<!-- chaine -->`), Tests, Patch, Interface (le tableau des alias à la place de `<!-- parametres -->`).
+  - `site/params.yaml` : explications des paramètres par alias (et `communs`), pour les sous-pages `interface/parametres/<alias>/` ; les tableaux sont lus dans le code (`onSetupParameters`, ou réglages en tête du code pour 01 et 07). `site/images/` : images des pages.
   - `site/events.yaml` : événements ; l'accueil affiche « Prochain événement » jusqu'à la date de fin.
   - Signature manuscrite de l’accueil : la vraie signature de Gilbert, vectorisée depuis `_atelier/signature/photo.jpg` (squelette du trait, courbes de Bézier, épaisseur de plume, signal 7 + 9 oscillations) ; voir `_atelier/signature/LISEZMOI.md`.
   - Logo : la même signature en trait fin, en haut à gauche de chaque page (`logo_svg()` dans `build.py`).
@@ -152,7 +153,7 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 6. **Version de travail** : CHOP Execute pour `script_body3d_features`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), « Only Changed » sur `script_envoie_vers_oscout3`, Font Alpha de `text5` reliée à `still` par un Trigger.
 7. **Frappes du bras v1** → script `13_arm_strike` aux conventions du dépôt (une version pour les deux mains, réglages dans le panneau, adresses parlantes).
 8. **Script de distribution** : fabriquer la version à distribuer à partir d'une liste de ce qu'on garde (vérification des dépendances, scripts identiques au dépôt, chemins personnels retirés), publiée en « release » GitHub.
-9. Site : page « Interface » (aller-retour Max ↔ TD, ports, messages, presets) ; extrait Max prêt à copier sur chaque fiche ; recherche ; captures du patch ; pages côté Max.
+9. Site : page « Interface » **faite le 02.12.2026** (pas encore publiée) : `site/pages/interface.md` (principe, installation, écran avec 3 captures dans `site/images/interface/`, souris et clavier, presets, mode concert, messages Max, protocole OSC, dépannage) et une sous-page « Paramètres » par alias (`interface/parametres/<alias>/`), générée depuis le code des scripts + `site/params.yaml` (explications : quoi, réglage, référence, tests), avec un extrait Max à copier (JSON de patch, un message par paramètre vers `[s to_sig_interface]`, à vérifier au collage dans Max 9). `build.py` signale les paramètres sans explication. Restent : relire les explications marquées « à confirmer » (lissages par image, gain des yeux, prises, bruits du vimu), pages côté Max, recherche, version anglaise.
 
 ## 10. Reprendre le travail dans une nouvelle conversation
 

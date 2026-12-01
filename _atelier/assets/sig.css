@@ -308,3 +308,18 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 /* logo : la signature en trait fin */
 .top .logo{display:block;height:34px;width:auto;fill:none;stroke:var(--ink);stroke-width:4.2;stroke-linecap:round;stroke-linejoin:round;margin:-8px 0 -6px}
 .top a:hover .logo{stroke:var(--acct)}
+/* page Interface : un bloc par paramètre (02.12.2026) */
+.prm{padding:20px 0 18px;border-bottom:1px solid var(--line);max-width:80ch;scroll-margin-top:24px}
+.prm:first-of-type{border-top:1px solid var(--ink)}
+.prm .ph{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.prm .pl{font-weight:600;font-size:17px}
+.prm .ph code{font-size:13.5px;color:var(--acct)}
+.prm .tag{font-size:12px;color:var(--mut);border:1px solid var(--line);padding:0 7px;border-radius:9px}
+.prm .pf{font-size:14px;color:var(--mut);margin:4px 0 8px}
+.prm .pf b{font-weight:600;color:var(--ink)}
+.prm p{margin:6px 0}
+.prm .k{font-weight:500;color:var(--mut);margin-right:6px}
+.prm .todo{font-size:13.5px;color:var(--acct)}
+.code.snip pre{max-height:220px;overflow:auto;font-size:12px}
+.doc img.shot{display:block;max-width:100%;height:auto;border:1px solid var(--line);margin:18px 0 6px}
+.doc .cap{font-size:14px;color:var(--mut);margin:0 0 28px}

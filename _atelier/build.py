@@ -5,7 +5,9 @@ python3 _atelier/build.py <racine du dépôt> <dossier de sortie>
 
 Sources :
   site/scripts.yaml   description des scripts (résumé, entrées, sorties, messages OSC, notes)
-  site/pages/*.md     pages de texte (démarrer, conventions, tests, patch)
+  site/pages/*.md     pages de texte (démarrer, conventions, tests, patch, interface)
+  site/params.yaml    explications des paramètres (page Interface, sous-pages par alias)
+  site/images/        images des pages (captures de l'interface…)
   touchdesigner/*.py  le tableau des réglages de chaque script est lu dans onSetupParameters
 """
 import ast, html, math, hashlib, re, shutil, sys
@@ -20,7 +22,7 @@ md = lambda s: markdown.markdown(re.sub(r'(^|\n)([^|\n][^\n]*)\n(- |\d+\. |\|)',
 mdi = lambda s: re.sub(r'^<p>|</p>$', '', md(str(s)).strip())
 RATE = {'continu': 'en continu', 'donnee': 'à chaque donnée', 'evenement': 'par événement'}
 NAV = [('apropos', 'À propos'), ('oeuvres', 'Œuvres'), ('evenements', 'Événements'), ('framework', 'Framework')]
-FW = {'demarrer', 'scripts', 'osc', 'conventions', 'tests', 'patch', 'framework'}
+FW = {'demarrer', 'scripts', 'osc', 'interface', 'conventions', 'tests', 'patch', 'framework'}
 LIC = (f'Code <a href="{REPO}/blob/main/LICENSE">MIT</a> · textes '
        '<a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>')
 
@@ -132,7 +134,7 @@ def read_params(path):
             '_dat': 'DAT', '_chop': 'CHOP'}
     APP = {'appendFloat': 'nombre', 'appendInt': 'entier', 'appendToggle': 'case', 'appendStr': 'texte',
            'appendMenu': 'menu', 'appendDAT': 'DAT', 'appendCHOP': 'CHOP', 'appendOP': 'opérateur',
-           'appendPulse': 'bouton', 'appendTOP': 'TOP', 'appendXY': 'nombres', 'appendRGB': 'couleur'}
+           'appendPulse': 'bouton', 'appendTOP': 'TOP', 'appendCOMP': 'COMP', 'appendXY': 'nombres', 'appendRGB': 'couleur'}
 
     def call_of(node):
         if isinstance(node, ast.Subscript):
@@ -254,7 +256,8 @@ def script_page(s, ports, by_slug):
             f'<div class="note"><span class="k">Entrées</span><div><p>{mdi(s["inputs"])}</p></div></div>'
             f'<div class="note"><span class="k">Sorties CHOP</span><div><p>{mdi(s["chop"])}</p></div></div></div></section>'
             f'<section class="s"><h2>Réglages</h2>{params_table(params)}'
-            f'<p style="font-size:14px;color:var(--mut)">Lu dans le code du script (panneau de paramètres, après Setup Parameters).</p></section>'
+            + ''.join(f'<p><a href="../../interface/parametres/{a}/index.html">Régler depuis Max · le sens de chaque paramètre ({esc(a)}) →</a></p>' for a in SLUG_ALIAS.get(s['slug'], []))
+            + f'<p style="font-size:14px;color:var(--mut)">Lu dans le code du script (panneau de paramètres, après Setup Parameters).</p></section>'
             + (f'<section class="s"><h2>Notes</h2><div class="notes">{notes}</div></section>' if notes else ''))
     write(f'scripts/{s["slug"]}/index.html', shell(f'{s["id"]} · {s["title"]} · SigNature', 2, 'scripts', body))
 
@@ -298,6 +301,7 @@ TABS = [('apropos', 'À propos', 'Le projet, l\u2019équipe, les partenaires.'),
 FW_TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
            ('scripts', 'Scripts', 'Une fiche par script, et ce que chacun envoie.'),
            ('osc', 'OSC', 'Toutes les adresses, par port, valeur par valeur.'),
+           ('interface', 'Interface', 'Régler les scripts depuis Max, et le sens de chaque paramètre.'),
            ('conventions', 'Conventions', 'La chaîne, les repères, les mains, le miroir.'),
            ('tests', 'Tests', 'Résultats et réglages retenus.'),
            ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
@@ -368,14 +372,261 @@ def osc_index(spec):
             + scope('signature-osc', H=120, label='') + f'<div class="jump" style="margin-top:28px">{jump}</div>' + out)
     write('osc/index.html', shell('Référence OSC · SigNature', 1, 'osc', body))
 
-def text_page(name):
+def text_page(name, marks=None):
     src = (ROOT / 'site' / 'pages' / f'{name}.md').read_text()
     m = re.match(r'# ([^\n]+)\n+(.*?)(?=\n## |\Z)', src, re.S)
     title, lead = m.group(1).strip(), m.group(2).strip()
     rest = src[m.end():]
     body = (f'<div class="ctitle"><h1>{esc(title)}</h1>' + (f'<p class="lead" style="max-width:62ch">{mdi(lead)}</p>' if lead else '') + '</div>'
-            + scope(f'signature-{name}', H=120, label='') + f'<div class="doc">{md(rest).replace("<!-- chaine -->", chain_svg())}</div>')
+            + scope(f'signature-{name}', H=120, label='') + f'<div class="doc">{_marks(md(rest).replace("<!-- chaine -->", chain_svg()), marks)}</div>')
     write(f'{name}/index.html', shell(f'{title} · SigNature', 1, name, body))
+
+# ---------- page Interface : référence des paramètres (site/params.yaml + code des scripts) ----------
+# Version du 02.12.2026, 0 h 50.
+
+import json as _json
+
+LOCK_DEFAULT = ('mirrorx', 'swapsides', 'byside')     # comme le pont (00_bridge.py)
+NOT_IN_MAX = ('DAT', 'CHOP', 'COMP', 'TOP', 'opérateur')
+WARN = []
+
+def read_consts(path):
+    """Réglages en tête du code (scripts sans panneau) : NOM = valeur  # commentaire, avant la première fonction."""
+    out = []
+    for line in path.read_text().splitlines():
+        if line.startswith('def ') or line.startswith('class '):
+            break
+        m = re.match(r'^([A-Z][A-Z0-9_]*)\s*=\s*([^#]+?)\s*(?:#\s*(.*))?$', line)
+        if m:
+            try:
+                v = ast.literal_eval(m.group(2))
+            except Exception:
+                continue
+            if isinstance(v, (list, tuple, dict)):
+                continue
+            out.append(dict(page='En tête du code', name=m.group(1), label=m.group(3) or m.group(1),
+                            kind='constante', default=v, range='', choices=''))
+    return out
+
+def par_flags(d):
+    """Comme _flags() du pont : p = entre dans les presets, l = verrouillé d'office, max = exposé à Max."""
+    k, page, name = d['kind'], str(d['page']).lower(), str(d['name']).lower()
+    if k in NOT_IN_MAX or k == 'constante':
+        return {'max': False, 'p': False, 'l': False}
+    pulse = k == 'bouton'
+    osc_str = k == 'texte' and page == 'osc'
+    return {'max': True, 'p': not pulse and not osc_str, 'l': osc_str or name in LOCK_DEFAULT}
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return 'oui' if v else 'non'
+    if isinstance(v, float):
+        s = ('%g' % v)
+        return s.replace('.', ',')
+    return str(v)
+
+def _range_fr(s):
+    return str(s).replace('.', ',') if s else ''
+
+def max_value(d):
+    """Valeur par défaut telle qu'on l'écrit dans un message Max."""
+    v = d['default']
+    if d['kind'] == 'case':
+        return '1' if v in ('oui', True, 1) else '0'
+    if d['kind'] == 'menu' and d.get('_menuname'):
+        return d['_menuname']
+    if isinstance(v, float):
+        return '%g' % v
+    return str(v)
+
+def max_snippet(alias, params):
+    """Extrait de patch Max (JSON à coller) : un message par paramètre, tous vers [s to_sig_interface]."""
+    boxes, lines, x, y, n = [], [], 20.0, 20.0, 0
+    boxes.append({'box': {'id': 'obj-t', 'maxclass': 'comment', 'text': f'{alias} · valeurs par défaut du code',
+                          'patching_rect': [20.0, 0.0, 300.0, 20.0], 'numinlets': 1, 'numoutlets': 0}})
+    cur, col_y = None, 20.0
+    for d in params:
+        f = par_flags(d)
+        if not f['max'] or f['l']:
+            continue
+        if d['page'] != cur:
+            if cur is not None:
+                x += 230.0
+            cur, col_y = d['page'], 20.0
+            n += 1
+            boxes.append({'box': {'id': f'obj-c{n}', 'maxclass': 'comment', 'text': f'page {cur}',
+                                  'patching_rect': [x, col_y, 200.0, 20.0], 'numinlets': 1, 'numoutlets': 0}})
+            col_y += 24
+        n += 1
+        txt = f'/{alias}/{str(d["name"]).lower()}' + ('' if d['kind'] == 'bouton' else ' ' + max_value(d))
+        boxes.append({'box': {'id': f'obj-{n}', 'maxclass': 'message', 'text': txt,
+                              'patching_rect': [x, col_y, 210.0, 22.0], 'numinlets': 2, 'numoutlets': 1,
+                              'outlettype': ['']}})
+        lines.append({'patchline': {'source': [f'obj-{n}', 0], 'destination': ['obj-s', 0]}})
+        col_y += 28
+        y = max(y, col_y)
+    if not lines:
+        return ''
+    boxes.append({'box': {'id': 'obj-s', 'maxclass': 'newobj', 'text': 's to_sig_interface',
+                          'patching_rect': [20.0, y + 30, 120.0, 22.0], 'numinlets': 1, 'numoutlets': 0}})
+    return _json.dumps({'boxes': boxes, 'lines': lines, 'appversion': {'major': 9}}, ensure_ascii=False, indent=1)
+
+def explain(P, alias, name):
+    e = (P['scripts'].get(alias, {}).get('params') or {}).get(name)
+    common = P.get('communs', {}).get(name)
+    if e is None and common is None:
+        return None
+    out = dict(common or {})
+    out.update(e or {})
+    return out
+
+def param_block(alias, d, x, td=False):
+    f = par_flags(d)
+    if td:
+        f = {'max': False, 'p': False, 'l': False}
+    name = str(d['name']).lower()
+    tags = []
+    if d['kind'] == 'constante':
+        tags.append('en tête du code')
+    elif td:
+        tags.append('panneau du pont')
+    elif not f['max']:
+        tags.append('pas dans l’interface Max')
+    else:
+        if f['p']:
+            tags.append('preset')
+        if f['l']:
+            tags.append('verrouillé d’office')
+        if d['kind'] == 'bouton':
+            tags.append('bouton')
+    facts = []
+    if d['kind'] not in ('bouton',):
+        dv = d['default'] if d['default'] not in ('', None) else '—'
+        facts.append(f'défaut <b>{esc(_fmt(dv))}</b>')
+    if d['range']:
+        facts.append(f'plage {esc(_range_fr(d["range"]))}')
+    if d['choices']:
+        facts.append(f'choix : {esc(d["choices"])}')
+    if x and x.get('ref') not in (None, ''):
+        facts.append(f'référence <b>{esc(_fmt(x["ref"]))}</b>')
+    addr = f'<code>/{esc(alias)}/{esc(name)}</code>' if f['max'] else ('' if d['label'] == d['name'] else f'<code>{esc(d["name"])}</code>')
+    head = (f'<div class="ph"><span class="pl">{esc(d["label"])}</span>{addr}'
+            + ''.join(f'<span class="tag">{esc(t)}</span>' for t in tags) + '</div>'
+            f'<div class="pf">{" · ".join(facts)}</div>')
+    if not x:
+        body = '<p class="todo">Explication à écrire.</p>'
+    else:
+        body = f'<p>{mdi(x.get("quoi", ""))}</p>'
+        if x.get('regler'):
+            body += f'<p><span class="k">Réglage</span> {mdi(x["regler"])}</p>'
+        if x.get('tests'):
+            body += f'<p><span class="k">Tests</span> {mdi(x["tests"])}</p>'
+        if x.get('confirmer'):
+            body += '<p class="todo">Déduit du code, à confirmer.</p>'
+    return f'<div class="prm" id="{esc(name)}">{head}{body}</div>'
+
+def params_of(entry):
+    if entry.get('table'):
+        out = []
+        for t in entry['table']:
+            out.append(dict(page=t['page'], name=t['name'], label=t['label'], kind='nombre',
+                            default=t['default'], range=t.get('range', ''), choices=''))
+        return out, 'table'
+    if not entry.get('file'):
+        return [], 'aucun'
+    path = ROOT / entry['file']
+    ps = read_params(path)
+    if ps:
+        # nom de menu (et non libellé) pour les messages Max
+        for d in ps:
+            if d['kind'] == 'menu':
+                d['_menuname'] = None
+        _menu_names(path, ps)
+        return ps, 'panneau'
+    return read_consts(path), 'tete'
+
+def _menu_names(path, ps):
+    try:
+        tree = ast.parse(path.read_text())
+    except Exception:
+        return
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == '_menu' and len(node.args) >= 6:
+            name, default = _lit(node.args[1]), _lit(node.args[5])
+            for d in ps:
+                if d['name'] == name:
+                    d['_menuname'] = default
+
+def interface_params(spec):
+    P = yaml.safe_load((ROOT / 'site' / 'params.yaml').read_text())
+    by_slug = {s['slug']: s for s in spec['scripts']}
+    rows, slug_alias = '', {}
+    for alias, entry in P['scripts'].items():
+        params, how = params_of(entry)
+        if entry.get('slug'):
+            slug_alias.setdefault(entry['slug'], []).append(alias)
+        names = {str(d['name']).lower() for d in params}
+        # contrôles : paramètres sans explication, explications orphelines
+        for d in params:
+            if explain(P, alias, str(d['name']).lower()) is None:
+                WARN.append(f'params.yaml : explication manquante pour {alias}/{str(d["name"]).lower()}')
+        for n in (entry.get('params') or {}):
+            if n not in names:
+                WARN.append(f'params.yaml : {alias}/{n} ne correspond à aucun paramètre du code')
+        # page
+        s = by_slug.get(entry.get('slug'))
+        meta = [f'<span>alias {esc(alias)}</span>']
+        if entry.get('kind') == 'extra':
+            meta.append(f'<span>paramètres natifs de {esc(entry.get("op", ""))}</span>')
+        elif entry.get('kind') == 'td':
+            meta.append('<span>panneau du pont, dans TouchDesigner</span>')
+        if s:
+            meta.append(f'<a href="../../../scripts/{s["slug"]}/index.html">fiche {esc(s["id"])} · {esc(s["title"])}</a>')
+        if entry.get('file'):
+            meta.append(f'<a href="{REPO}/blob/main/{entry["file"]}">{esc(entry["file"])}</a>')
+        title = (s['title'] if s else {'mediapipe': 'Seuils de MediaPipe', 'pont': 'Le pont'}.get(alias, alias))
+        body = (f'<div class="shead"><span class="meta">{"".join(meta)}</span><h1>{esc(title)}</h1>'
+                f'<p class="lead">{mdi(entry.get("intro", ""))}</p></div>')
+        if entry.get('provisoire'):
+            body += f'<div class="notes" style="margin-top:28px"><div class="note warn"><span class="k">Provisoire</span><div><p>{mdi(entry["provisoire"])}</p></div></div></div>'
+        if not params:
+            body += '<p class="empty">Pas de paramètres pour l’instant : l’interface affiche ce script en grisé.</p>'
+        cur, sec = None, ''
+        for d in params:
+            if d['page'] != cur:
+                if cur is not None:
+                    sec += '</section>'
+                cur = d['page']
+                sec += f'<section class="s"><h2>{"Page " if how != "tete" else ""}{esc(cur)}</h2>'
+            sec += param_block(alias, d, explain(P, alias, str(d['name']).lower()), td=entry.get('kind') == 'td')
+        if cur is not None:
+            sec += '</section>'
+        body += sec
+        snip = max_snippet(alias, params) if how in ('panneau', 'table') and entry.get('kind') != 'td' else ''
+        if snip:
+            body += (f'<section class="s"><h2>Extrait Max</h2><p style="color:var(--mut);max-width:62ch">Un message par paramètre réglable '
+                     f'(valeurs par défaut du code), relié à <code>[s to_sig_interface]</code>. Copier, puis coller dans un patch Max '
+                     f'qui contient l’interface. Les paramètres verrouillés d’office n’y sont pas.</p>'
+                     f'<div class="code snip"><div class="bar"><button class="copy">Copier l\u2019extrait Max</button></div>'
+                     f'<pre>{esc(snip)}</pre></div></section>')
+        write(f'interface/parametres/{alias}/index.html', shell(f'{title} · paramètres · SigNature', 3, 'interface', body))
+        nmax = sum(1 for d in params if par_flags(d)['max'])
+        state = {'panneau': f'{nmax} dans l’interface', 'table': f'{nmax} dans l’interface',
+                 'tete': 'en tête du code (provisoire)', 'aucun': 'aucun'}[how]
+        if entry.get('kind') == 'td':
+            state = f'{len(params)} dans le panneau du pont'
+        rows += (f'<tr><td><a href="parametres/{alias}/index.html"><b>{esc(alias)}</b></a></td>'
+                 f'<td>{esc(title)}</td><td class="n">{state}</td></tr>')
+    table = (f'<div class="wide"><table class="tbl"><thead><tr><th>Alias</th><th>Script</th><th>Paramètres</th></tr></thead>'
+             f'<tbody>{rows}</tbody></table></div>')
+    return table, slug_alias
+
+def _marks(h, marks):
+    for k, v in (marks or {}).items():
+        h = h.replace(f'<!-- {k} -->', v)
+    return h
+
+SLUG_ALIAS = {}
 
 def main():
     global LOGO
@@ -384,12 +635,19 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     shutil.copytree(ASSETS, OUT / 'assets')
+    if (ROOT / 'site' / 'images').exists():
+        shutil.copytree(ROOT / 'site' / 'images', OUT / 'images')
     by_slug = {s['slug']: s for s in spec['scripts']}
+    ptable, sa = interface_params(spec)
+    SLUG_ALIAS.update(sa)
     for s in spec['scripts']:
         script_page(s, spec['ports'], by_slug)
     home(spec); framework_hub(); scripts_index(spec); osc_index(spec)
     for p in ('demarrer', 'conventions', 'tests', 'patch', 'apropos', 'oeuvres', 'evenements'):
         text_page(p)
+    text_page('interface', {'parametres': ptable})
+    for w in WARN:
+        print('attention :', w)
     (OUT / '.nojekyll').write_text('')
     print('site construit :', sum(1 for _ in OUT.rglob('*.html')), 'pages dans', OUT)
 
