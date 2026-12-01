@@ -82,12 +82,13 @@ def scope(seed, H=180, label='40 ms / div', taps=(), ntabs=0):
             f'<svg viewBox="0 0 1152 {H}" preserveAspectRatio="none"><path class="tr" d="{trace(seed, H=H)}"/></svg>'
             f'{marks}<span class="div">{label}</span></div>')
 
-def shell(title, depth, here, body):
+def shell(title, depth, here, body, trail=()):
     r = '../' * depth
     cur = 'framework' if here in FW else here
     nav = ''.join(f'<a class="nl" href="{r}{k}/index.html"{" aria-current=page" if k == cur else ""}>{v}</a>' for k, v in NAV)
     crumb = (f'<span class="crumb">›</span><a class="crumb" href="{r}framework/index.html">Framework</a>'
              if here in FW and here != 'framework' else '')
+    crumb += ''.join(f'<span class="crumb">›</span><a class="crumb" href="{r}{p}">{esc(t)}</a>' for t, p in trail)
     return f'''<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -373,14 +374,14 @@ def osc_index(spec):
             + scope('signature-osc', H=120, label='') + f'<div class="jump" style="margin-top:28px">{jump}</div>' + out)
     write('osc/index.html', shell('Référence OSC · SigNature', 1, 'osc', body))
 
-def text_page(name, marks=None, out=None, depth=1, here=None, head=''):
+def text_page(name, marks=None, out=None, depth=1, here=None, head='', trail=()):
     src = (ROOT / 'site' / 'pages' / f'{name}.md').read_text()
     m = re.match(r'# ([^\n]+)\n+(.*?)(?=\n## |\Z)', src, re.S)
     title, lead = m.group(1).strip(), m.group(2).strip()
     rest = src[m.end():]
     body = (f'<div class="ctitle"><h1>{esc(title)}</h1>' + (f'<p class="lead" style="max-width:62ch">{mdi(lead)}</p>' if lead else '') + '</div>'
             + (head or scope(f'signature-{name}', H=120, label='')) + f'<div class="doc">{_marks(md(rest).replace("<!-- chaine -->", chain_svg()), marks)}</div>')
-    write(out or f'{name}/index.html', shell(f'{title} · SigNature', depth, here or name, body))
+    write(out or f'{name}/index.html', shell(f'{title} · SigNature', depth, here or name, body, trail))
 
 # ---------- page Interface : référence des paramètres (site/params.yaml + code des scripts) ----------
 # Version du 02.12.2026, 0 h 50.
@@ -389,6 +390,7 @@ import json as _json
 
 LOCK_DEFAULT = ('mirrorx', 'swapsides', 'byside')     # comme le pont (00_bridge.py)
 GUIDE_ALIASES = set()
+REF_PAGES = []
 NOT_IN_MAX = ('DAT', 'CHOP', 'COMP', 'TOP', 'opérateur')
 WARN = []
 
@@ -585,8 +587,6 @@ def interface_params(spec):
             meta.append('<span>panneau du pont, dans TouchDesigner</span>')
         if s:
             meta.append(f'<a href="../../../scripts/{s["slug"]}/index.html">fiche {esc(s["id"])} · {esc(s["title"])}</a>')
-        if entry.get('file'):
-            meta.append(f'<a href="{REPO}/blob/main/{entry["file"]}">{esc(entry["file"])}</a>')
         if alias in GUIDE_ALIASES:
             meta.append(f'<a href="../../{alias}/index.html">guide →</a>')
         title = (s['title'] if s else {'mediapipe': 'Seuils de MediaPipe', 'pont': 'Le pont'}.get(alias, alias))
@@ -614,7 +614,7 @@ def interface_params(spec):
                      f'qui contient l’interface. Les paramètres verrouillés d’office n’y sont pas.</p>'
                      f'<div class="code snip"><div class="bar"><button class="copy">Copier l\u2019extrait Max</button></div>'
                      f'<pre>{esc(snip)}</pre></div></section>')
-        write(f'interface/reference/{alias}/index.html', shell(f'{title} · référence · SigNature', 3, 'interface', body))
+        REF_PAGES.append((alias, title, body))
         nmax = sum(1 for d in params if par_flags(d)['max'])
         state = {'panneau': f'{nmax} dans l’interface', 'table': f'{nmax} dans l’interface',
                  'tete': 'en tête du code (provisoire)', 'aucun': 'aucun'}[how]
@@ -622,6 +622,12 @@ def interface_params(spec):
             state = f'{len(params)} dans le panneau du pont'
         rows += (f'<tr><td><a href="{alias}/index.html"><b>{esc(alias)}</b></a></td>'
                  f'<td>{esc(title)}</td><td class="n">{state}</td></tr>')
+    for alias, title, body in REF_PAGES:
+        jump = ''.join(f'<a href="../{a}/index.html"' + (' aria-current="page" style="border-color:var(--ink);color:var(--ink)"' if a == alias else '') + f'>{esc(a)}</a>'
+                       for a, _, _ in REF_PAGES)
+        body = f'<nav class="jump" style="margin-top:28px" aria-label="Pages de la référence">{jump}</nav>' + body
+        write(f'interface/reference/{alias}/index.html', shell(f'{title} · référence · SigNature', 3, 'interface', body,
+                                                             trail=(('Interface', 'interface/index.html'), ('Référence', 'interface/reference/index.html'))))
     table = (f'<div class="wide"><table class="tbl"><thead><tr><th>Alias</th><th>Script</th><th>Paramètres</th></tr></thead>'
              f'<tbody>{rows}</tbody></table></div>')
     return table, slug_alias
@@ -631,6 +637,7 @@ def interface_params(spec):
 
 GUIDE_TITLES = {'mediapipe': 'Seuils de MediaPipe'}
 TABS_IF = []
+GUIDE_PAGES = []
 
 def _first_sentence(t):
     m = re.match(r'(.+?[.!?])(\s|$)', t)
@@ -694,11 +701,17 @@ def guide_pages(spec):
                      f'<div class="code"><div class="bar"><button class="copy">Copier</button></div><pre>{esc(ex)}</pre></div></section>')
         body += (f'<p style="margin-top:48px"><a href="../index.html">← Interface</a> · '
                  f'<a href="../reference/{alias}/index.html">référence détaillée de {esc(alias)}</a></p>')
-        write(f'interface/{alias}/index.html', shell(f'{title} · Interface · SigNature', 2, 'interface', body))
+        GUIDE_PAGES.append((alias, title, body))
         TABS_IF.append((alias, g.get('onglet', title), g.get('court', '')))
         rows += (f'<tr><td><a href="{alias}/index.html"><b>{esc(title)}</b></a></td>'
                  f'<td>{mdi(_first_sentence(g.get("but", "")))}</td><td class="m">{esc(alias)}</td></tr>')
     TABS_IF.append(('reference', 'Référence', 'Tout en détail, paramètre par paramètre.'))
+    for alias, title, body in GUIDE_PAGES:
+        jump = ''.join(f'<a href="../{k}/index.html"' + (' aria-current="page" style="border-color:var(--ink);color:var(--ink)"' if k == alias else '') + f'>{esc(t)}</a>'
+                       for k, t, _ in TABS_IF)
+        body = f'<nav class="jump" style="margin-top:28px" aria-label="Pages de l\u2019interface">{jump}</nav>' + body
+        write(f'interface/{alias}/index.html', shell(f'{title} · Interface · SigNature', 2, 'interface', body,
+                                                   trail=(('Interface', 'interface/index.html'),)))
     absent = [a for a in P['scripts'] if a not in G and P['scripts'][a].get('kind') != 'td']
     table = (f'<div class="wide"><table class="tbl"><thead><tr><th>Script</th><th>À quoi il sert</th><th>Dans la liste</th></tr></thead>'
              f'<tbody>{rows}</tbody></table></div>')
@@ -732,7 +745,7 @@ def main():
     for p in ('demarrer', 'conventions', 'tests', 'patch', 'apropos', 'oeuvres', 'evenements'):
         text_page(p)
     guide_pages(spec)
-    text_page('interface_reference', {'parametres': ptable}, out='interface/reference/index.html', depth=2, here='interface')
+    text_page('interface_reference', {'parametres': ptable}, out='interface/reference/index.html', depth=2, here='interface', trail=(('Interface', 'interface/index.html'),))
     text_page('interface', head=scope('signature-interface', ntabs=len(TABS_IF), label='') + tabs_html(TABS_IF, ''))
     for w in WARN:
         print('attention :', w)
