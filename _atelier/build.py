@@ -6,7 +6,8 @@ python3 _atelier/build.py <racine du dépôt> <dossier de sortie>
 Sources :
   site/scripts.yaml   description des scripts (résumé, entrées, sorties, messages OSC, notes)
   site/pages/*.md     pages de texte (démarrer, conventions, tests, patch, interface)
-  site/params.yaml    explications des paramètres (page Interface, sous-pages par alias)
+  site/params.yaml    explications des paramètres (Interface › Référence, une sous-page par alias)
+  site/guide.yaml     textes pour le musicien (page Interface, une sous-page par script)
   site/images/        images des pages (captures de l'interface…)
   touchdesigner/*.py  le tableau des réglages de chaque script est lu dans onSetupParameters
 """
@@ -256,7 +257,7 @@ def script_page(s, ports, by_slug):
             f'<div class="note"><span class="k">Entrées</span><div><p>{mdi(s["inputs"])}</p></div></div>'
             f'<div class="note"><span class="k">Sorties CHOP</span><div><p>{mdi(s["chop"])}</p></div></div></div></section>'
             f'<section class="s"><h2>Réglages</h2>{params_table(params)}'
-            + ''.join(f'<p><a href="../../interface/parametres/{a}/index.html">Régler depuis Max · le sens de chaque paramètre ({esc(a)}) →</a></p>' for a in SLUG_ALIAS.get(s['slug'], []))
+            + ''.join(f'<p><a href="../../interface/{a if a in GUIDE_ALIASES else "reference/" + a}/index.html">Régler depuis Max ({esc(a)}) →</a></p>' for a in SLUG_ALIAS.get(s['slug'], []))
             + f'<p style="font-size:14px;color:var(--mut)">Lu dans le code du script (panneau de paramètres, après Setup Parameters).</p></section>'
             + (f'<section class="s"><h2>Notes</h2><div class="notes">{notes}</div></section>' if notes else ''))
     write(f'scripts/{s["slug"]}/index.html', shell(f'{s["id"]} · {s["title"]} · SigNature', 2, 'scripts', body))
@@ -301,13 +302,13 @@ TABS = [('apropos', 'À propos', 'Le projet, l\u2019équipe, les partenaires.'),
 FW_TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
            ('scripts', 'Scripts', 'Une fiche par script, et ce que chacun envoie.'),
            ('osc', 'OSC', 'Toutes les adresses, par port, valeur par valeur.'),
-           ('interface', 'Interface', 'Régler les scripts depuis Max, et le sens de chaque paramètre.'),
+           ('interface', 'Interface', 'Régler les gestes depuis Max : l\u2019écran, les presets, chaque réglage.'),
            ('conventions', 'Conventions', 'La chaîne, les repères, les mains, le miroir.'),
            ('tests', 'Tests', 'Résultats et réglages retenus.'),
            ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
 
 def tabs_html(tabs, r, desc=True):
-    cls = 'tabs many' if len(tabs) > 4 else 'tabs'
+    cls = ('tabs many' if len(tabs) > 4 else 'tabs') + (' dense' if len(tabs) > 8 else '')
     cols = ''.join(f'<a class="tab" href="{r}{k}/index.html"><span class="t">{t}</span>' + (f'<span class="p">{p}</span>' if desc else '') + '</a>' for k, t, p in tabs)
     return f'<nav class="{cls}" style="--n:{len(tabs)}" aria-label="Rubriques">{cols}</nav>'
 
@@ -372,14 +373,14 @@ def osc_index(spec):
             + scope('signature-osc', H=120, label='') + f'<div class="jump" style="margin-top:28px">{jump}</div>' + out)
     write('osc/index.html', shell('Référence OSC · SigNature', 1, 'osc', body))
 
-def text_page(name, marks=None):
+def text_page(name, marks=None, out=None, depth=1, here=None, head=''):
     src = (ROOT / 'site' / 'pages' / f'{name}.md').read_text()
     m = re.match(r'# ([^\n]+)\n+(.*?)(?=\n## |\Z)', src, re.S)
     title, lead = m.group(1).strip(), m.group(2).strip()
     rest = src[m.end():]
     body = (f'<div class="ctitle"><h1>{esc(title)}</h1>' + (f'<p class="lead" style="max-width:62ch">{mdi(lead)}</p>' if lead else '') + '</div>'
-            + scope(f'signature-{name}', H=120, label='') + f'<div class="doc">{_marks(md(rest).replace("<!-- chaine -->", chain_svg()), marks)}</div>')
-    write(f'{name}/index.html', shell(f'{title} · SigNature', 1, name, body))
+            + (head or scope(f'signature-{name}', H=120, label='')) + f'<div class="doc">{_marks(md(rest).replace("<!-- chaine -->", chain_svg()), marks)}</div>')
+    write(out or f'{name}/index.html', shell(f'{title} · SigNature', depth, here or name, body))
 
 # ---------- page Interface : référence des paramètres (site/params.yaml + code des scripts) ----------
 # Version du 02.12.2026, 0 h 50.
@@ -387,6 +388,7 @@ def text_page(name, marks=None):
 import json as _json
 
 LOCK_DEFAULT = ('mirrorx', 'swapsides', 'byside')     # comme le pont (00_bridge.py)
+GUIDE_ALIASES = set()
 NOT_IN_MAX = ('DAT', 'CHOP', 'COMP', 'TOP', 'opérateur')
 WARN = []
 
@@ -559,6 +561,7 @@ def _menu_names(path, ps):
 
 def interface_params(spec):
     P = yaml.safe_load((ROOT / 'site' / 'params.yaml').read_text())
+    GUIDE_ALIASES.update((yaml.safe_load((ROOT / 'site' / 'guide.yaml').read_text()) or {}).keys())
     by_slug = {s['slug']: s for s in spec['scripts']}
     rows, slug_alias = '', {}
     for alias, entry in P['scripts'].items():
@@ -584,6 +587,8 @@ def interface_params(spec):
             meta.append(f'<a href="../../../scripts/{s["slug"]}/index.html">fiche {esc(s["id"])} · {esc(s["title"])}</a>')
         if entry.get('file'):
             meta.append(f'<a href="{REPO}/blob/main/{entry["file"]}">{esc(entry["file"])}</a>')
+        if alias in GUIDE_ALIASES:
+            meta.append(f'<a href="../../{alias}/index.html">guide →</a>')
         title = (s['title'] if s else {'mediapipe': 'Seuils de MediaPipe', 'pont': 'Le pont'}.get(alias, alias))
         body = (f'<div class="shead"><span class="meta">{"".join(meta)}</span><h1>{esc(title)}</h1>'
                 f'<p class="lead">{mdi(entry.get("intro", ""))}</p></div>')
@@ -609,17 +614,98 @@ def interface_params(spec):
                      f'qui contient l’interface. Les paramètres verrouillés d’office n’y sont pas.</p>'
                      f'<div class="code snip"><div class="bar"><button class="copy">Copier l\u2019extrait Max</button></div>'
                      f'<pre>{esc(snip)}</pre></div></section>')
-        write(f'interface/parametres/{alias}/index.html', shell(f'{title} · paramètres · SigNature', 3, 'interface', body))
+        write(f'interface/reference/{alias}/index.html', shell(f'{title} · référence · SigNature', 3, 'interface', body))
         nmax = sum(1 for d in params if par_flags(d)['max'])
         state = {'panneau': f'{nmax} dans l’interface', 'table': f'{nmax} dans l’interface',
                  'tete': 'en tête du code (provisoire)', 'aucun': 'aucun'}[how]
         if entry.get('kind') == 'td':
             state = f'{len(params)} dans le panneau du pont'
-        rows += (f'<tr><td><a href="parametres/{alias}/index.html"><b>{esc(alias)}</b></a></td>'
+        rows += (f'<tr><td><a href="{alias}/index.html"><b>{esc(alias)}</b></a></td>'
                  f'<td>{esc(title)}</td><td class="n">{state}</td></tr>')
     table = (f'<div class="wide"><table class="tbl"><thead><tr><th>Alias</th><th>Script</th><th>Paramètres</th></tr></thead>'
              f'<tbody>{rows}</tbody></table></div>')
     return table, slug_alias
+
+# ---------- Interface : guide (pour le musicien) : site/guide.yaml + code des scripts ----------
+# Version du 02.12.2026, 1 h 05.
+
+GUIDE_TITLES = {'mediapipe': 'Seuils de MediaPipe'}
+TABS_IF = []
+
+def _first_sentence(t):
+    m = re.match(r'(.+?[.!?])(\s|$)', t)
+    return m.group(1) if m else t
+
+def guide_block(alias, d, text):
+    facts = []
+    if d['kind'] != 'bouton':
+        dv = d['default'] if d['default'] not in ('', None) else '—'
+        facts.append(f'origine {esc(_fmt(dv))}')
+    if d['range']:
+        facts.append(f'de {esc(_range_fr(d["range"]).replace(" – ", " à "))}')
+    return (f'<div class="prm gp"><div class="ph"><span class="pl">{esc(d["label"])}</span>'
+            f'<code>/{esc(alias)}/{esc(str(d["name"]).lower())}</code></div>'
+            f'<p>{mdi(text)}</p><div class="pf">{" · ".join(facts)}</div></div>')
+
+def guide_pages(spec):
+    G = yaml.safe_load((ROOT / 'site' / 'guide.yaml').read_text()) or {}
+    P = yaml.safe_load((ROOT / 'site' / 'params.yaml').read_text())
+    by_slug = {s['slug']: s for s in spec['scripts']}
+    rows = ''
+    for alias, g in G.items():
+        entry = P['scripts'].get(alias)
+        if entry is None:
+            WARN.append(f'guide.yaml : alias inconnu {alias}')
+            continue
+        params, how = params_of(entry)
+        byname = {str(d['name']).lower(): d for d in params}
+        listed = set()
+        s = by_slug.get(entry.get('slug'))
+        title = s['title'] if s else GUIDE_TITLES.get(alias, alias)
+        meta = [f'<span>{esc(alias)}</span>', f'<a href="../reference/{alias}/index.html">référence détaillée →</a>']
+        body = (f'<div class="shead"><span class="meta">{"".join(meta)}</span><h1>{esc(title)}</h1>'
+                f'<p class="lead">{mdi(g.get("but", ""))}</p></div>')
+        if g.get('avant'):
+            body += f'<div class="notes" style="margin-top:28px"><div class="note warn"><span class="k">Avant de jouer</span><div><p>{mdi(g["avant"])}</p></div></div></div>'
+        for key, h2 in (('essentiels', 'Les réglages importants'), ('fins', 'Pour aller plus loin')):
+            blocks = ''
+            for name, text in g.get(key) or []:
+                listed.add(name)
+                d = byname.get(name)
+                if d is None:
+                    WARN.append(f'guide.yaml : {alias}/{name} ne correspond à aucun paramètre du code')
+                    continue
+                blocks += guide_block(alias, d, text)
+            if blocks:
+                body += f'<section class="s"><h2>{h2}</h2>{blocks}</section>'
+        listed |= set(g.get('ignores') or [])
+        for n, d in byname.items():
+            f = par_flags(d)
+            if f['max'] and f['p'] and not f['l'] and n not in listed:
+                WARN.append(f'guide.yaml : {alias}/{n} n’est pas dans le guide (essentiels, fins ou ignores)')
+        if g.get('symptomes'):
+            trs = ''.join(f'<tr><td>{mdi(a)}</td><td>{mdi(b)}</td></tr>' for a, b in g['symptomes'])
+            body += (f'<section class="s"><h2>Si ça ne réagit pas comme prévu</h2><div class="wide"><table class="tbl sy">'
+                     f'<thead><tr><th>Ce qu’on observe</th><th>Quoi faire</th></tr></thead><tbody>{trs}</tbody></table></div></section>')
+        if g.get('exemple'):
+            ex = f'[{g["exemple"]}(\n |\n[s to_sig_interface]'
+            body += (f'<section class="s"><h2>Depuis Max</h2><p style="max-width:62ch">Un message vers <code>[s to_sig_interface]</code> change un réglage '
+                     f'comme à la souris. Le nom de chaque réglage est écrit à côté de lui, ci-dessus.</p>'
+                     f'<div class="code"><div class="bar"><button class="copy">Copier</button></div><pre>{esc(ex)}</pre></div></section>')
+        body += (f'<p style="margin-top:48px"><a href="../index.html">← Interface</a> · '
+                 f'<a href="../reference/{alias}/index.html">référence détaillée de {esc(alias)}</a></p>')
+        write(f'interface/{alias}/index.html', shell(f'{title} · Interface · SigNature', 2, 'interface', body))
+        TABS_IF.append((alias, g.get('onglet', title), g.get('court', '')))
+        rows += (f'<tr><td><a href="{alias}/index.html"><b>{esc(title)}</b></a></td>'
+                 f'<td>{mdi(_first_sentence(g.get("but", "")))}</td><td class="m">{esc(alias)}</td></tr>')
+    TABS_IF.append(('reference', 'Référence', 'Tout en détail, paramètre par paramètre.'))
+    absent = [a for a in P['scripts'] if a not in G and P['scripts'][a].get('kind') != 'td']
+    table = (f'<div class="wide"><table class="tbl"><thead><tr><th>Script</th><th>À quoi il sert</th><th>Dans la liste</th></tr></thead>'
+             f'<tbody>{rows}</tbody></table></div>')
+    if absent:
+        table += (f'<p style="color:var(--mut)">Pas encore réglables depuis l’interface (noms grisés dans la liste) : '
+                  + ', '.join(f'<code>{esc(a)}</code>' for a in absent) + '.</p>')
+    return table
 
 def _marks(h, marks):
     for k, v in (marks or {}).items():
@@ -645,7 +731,9 @@ def main():
     home(spec); framework_hub(); scripts_index(spec); osc_index(spec)
     for p in ('demarrer', 'conventions', 'tests', 'patch', 'apropos', 'oeuvres', 'evenements'):
         text_page(p)
-    text_page('interface', {'parametres': ptable})
+    guide_pages(spec)
+    text_page('interface_reference', {'parametres': ptable}, out='interface/reference/index.html', depth=2, here='interface')
+    text_page('interface', head=scope('signature-interface', ntabs=len(TABS_IF), label='') + tabs_html(TABS_IF, ''))
     for w in WARN:
         print('attention :', w)
     (OUT / '.nojekyll').write_text('')

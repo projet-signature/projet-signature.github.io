@@ -323,3 +323,5 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 .code.snip pre{max-height:220px;overflow:auto;font-size:12px}
 .doc img.shot{display:block;max-width:100%;height:auto;border:1px solid var(--line);margin:18px 0 6px}
 .doc .cap{font-size:14px;color:var(--mut);margin:0 0 28px}
+.tabs.dense:not(.many) .tab .t,.tabs.dense .tab .t{font-size:21px}
+.tabs.dense .tab .p{font-size:13.5px}
