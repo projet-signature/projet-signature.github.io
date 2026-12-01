@@ -1,6 +1,6 @@
 # À propos
 
-SigNature est un projet de recherche du [CIMME](https://hesge.ch/hem/la-hem/campus/centre-interdisciplinaire-les-musiques-medias-experimentaux-cimme) (Centre interdisciplinaire pour les musiques et médias expérimentaux) de la HEM (Haute école de musique de Genève), mené par Gilbert Nouno (recherche, design, composition), en collaboration avec Philippe Spiesser (interprétation) et Alexander Vert (compositeur invité).
+SigNature est un projet de recherche du [CIMME](https://hesge.ch/hem/la-hem/campus/centre-interdisciplinaire-les-musiques-medias-experimentaux-cimme) (Centre interdisciplinaire pour les musiques et médias expérimentaux) de la HEM (Haute école de musique de Genève), mené par [Gilbert Nouno](https://hem.hesge.ch/la-hem/annuaire/gilbert-nouno) (recherche, design, composition), en collaboration avec [Philippe Spiesser](https://hem.hesge.ch/la-hem/annuaire/philippe-spiesser) (interprétation) et [Alexander Vert](https://ensembleflashback.fr/ensemble-flashback/artistes/) (compositeur invité).
 
 SigNature propose un environnement de création ouvert (*open framework*) aux artistes qui souhaitent faire du geste un moteur de la composition musicale et multimédia.
 
