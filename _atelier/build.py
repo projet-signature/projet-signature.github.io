@@ -32,10 +32,18 @@ def trace(seed, W=1152, H=180):
     f = lambda x: H/2 - H*0.34 * (0.3 + 0.7*math.sin(math.pi*x/W)) * math.sin(x/W*math.pi*k + ph) * math.cos(x/W*math.pi*m)
     return ''.join(('L' if x else 'M') + f'{x} {f(x):.1f}' for x in range(0, W+1, 3))
 
-def scope(seed, H=180, label='40 ms / div'):
+def trace_f(seed, W=1152, H=180):
+    h = int(hashlib.md5(seed.encode()).hexdigest()[:8], 16)
+    k = 9 + h % 7; m = 1.5 + (h >> 4) % 5 * 0.5; ph = (h >> 8) % 100 / 100 * math.pi
+    return lambda x: H/2 - H*0.34 * (0.3 + 0.7*math.sin(math.pi*x/W)) * math.sin(x/W*math.pi*k + ph) * math.cos(x/W*math.pi*m)
+
+def scope(seed, H=180, label='40 ms / div', taps=()):
+    f = trace_f(seed, H=H)
+    marks = ''.join(f'<span class="tap" style="left:{x/1152*100:.3f}%;top:{f(x):.1f}px"></span>'
+                    f'<span class="dot" style="left:{x/1152*100:.3f}%;top:{f(x):.1f}px"></span>' for x in taps)
     return (f'<div class="scope" style="--h:{H}px" aria-hidden="true"><div class="axis"></div>'
             f'<svg viewBox="0 0 1152 {H}" preserveAspectRatio="none"><path class="tr" d="{trace(seed, H=H)}"/></svg>'
-            f'<span class="div">{label}</span></div>')
+            f'{marks}<span class="div">{label}</span></div>')
 
 def shell(title, depth, here, body):
     r = '../' * depth
@@ -224,7 +232,7 @@ def overview(spec, depth):
         for s in ss:
             for j, o in enumerate(s['osc']):
                 port = spec['ports'].get(o.get('dat'), {}).get('port', '')
-                name = f'<a href="{r}scripts/{s["slug"]}/index.html"><b>{esc(s["id"])}</b> {esc(s["title"])}</a>' if j == 0 else ''
+                name = f'<a href="{r}{s["slug"]}/index.html"><b>{esc(s["id"])}</b> {esc(s["title"])}</a>' if j == 0 else ''
                 rows += (f'<tr><td>{name}</td><td class="m">{esc(o["addr"])}</td><td class="n">{esc(o.get("n", ""))}</td>'
                          f'<td class="n">{RATE.get(o.get("rate"), "")}</td><td class="n">{port}</td></tr>')
     return (f'<div class="wide"><table class="tbl"><thead><tr><th>Script</th><th>Adresse</th><th>Valeurs</th>'
@@ -246,20 +254,23 @@ def chain_svg():
     s += f'<text class="s" x="586" y="{y+h+26}">retour /text · 10303</text>'
     return f'<svg class="chain" viewBox="0 0 {W} {H}" role="img" aria-label="Chaîne : caméra, MediaPipe, scripts TouchDesigner, Max, son ; retour de Max vers TouchDesigner">{s}</svg>'
 
+TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
+        ('scripts', 'Scripts', 'Une fiche par script, et ce que chacun envoie.'),
+        ('osc', 'OSC', 'Toutes les adresses, par port, valeur par valeur.'),
+        ('conventions', 'Conventions', 'Repères, mains, miroir, cadence.'),
+        ('tests', 'Tests', 'Résultats et réglages retenus.'),
+        ('patch', 'Patch', 'Les zones du patch, travail et distribution.'),
+        ('apropos', 'À propos', 'Le projet, l\u2019équipe, les outils.')]
+
 def home(spec):
-    cols = ''.join(f'<a class="col" href="{k}/index.html"><span class="t">{t}</span><p>{p}</p><span class="go"><span>{g}</span><span>→</span></span></a>'
-                   for k, t, p, g in [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.', 'Installation'),
-                                      ('scripts', 'Scripts', 'Une fiche par script : envois, réglages, notes.', 'Les fiches'),
-                                      ('osc', 'Référence OSC', 'Toutes les adresses, par port, valeur par valeur.', 'Les messages'),
-                                      ('tests', 'Tests', 'Résultats et réglages retenus.', 'Les décisions')])
+    n = len(TABS); taps = [i * 1152 / n + 18 for i in range(n)]
+    cols = ''.join(f'<a class="col" href="{k}/index.html"><span class="t">{t}</span><p>{p}</p><span class="go"><span></span><span>→</span></span></a>'
+                   for k, t, p in TABS)
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
             f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
-            + scope('signature-home')
-            + f'<section class="s" style="padding-top:56px"><p class="label">La chaîne actuelle (d’autres capteurs ou logiciels peuvent s’y brancher)</p>{chain_svg()}</section>'
-            + f'<section class="s" style="padding-top:56px"><h2>Ce que chaque script envoie</h2>'
-              f'<p style="color:var(--mut)">Cliquer sur un script pour le détail des valeurs. Le port est celui de la version de travail.</p>'
-              f'{overview(spec, 0)}</section>'
-            + f'<section class="s" style="padding-top:64px"><div class="cols">{cols}</div></section>')
+            + scope('signature-home', taps=taps)
+            + f'<div class="cols tabs">{cols}</div>'
+            + f'<section class="s" style="padding-top:72px"><p class="label">La chaîne actuelle (d’autres capteurs ou logiciels peuvent s’y brancher)</p>{chain_svg()}</section>')
     write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
 
 def scripts_index(spec):
@@ -270,7 +281,10 @@ def scripts_index(spec):
         cells += f'<div><h3>{esc(g["title"])}</h3><ul>{lis}</ul></div>'
     body = (f'<div class="ctitle"><h1>Scripts</h1><p class="lead" style="max-width:62ch">Chaque script se colle dans le DAT de callbacks d\'un Script CHOP, puis Setup Parameters. '
             f'Une fiche par script : ce qu\'il envoie, ses entrées et sorties, ses réglages.</p></div>'
-            + scope('signature-scripts', H=120, label='') + f'<section class="s" style="padding-top:48px"><div class="groups">{cells}</div></section>')
+            + scope('signature-scripts', H=120, label='') + f'<section class="s" style="padding-top:48px"><div class="groups">{cells}</div></section>'
+            + f'<section class="s"><h2>Ce que chaque script envoie</h2>'
+              f'<p style="color:var(--mut)">Cliquer sur un script pour le détail des valeurs. Le port est celui de la version de travail.</p>'
+              f'{overview(spec, 0)}</section>')
     write('scripts/index.html', shell('Scripts · SigNature', 1, 'scripts', body))
 
 def osc_index(spec):

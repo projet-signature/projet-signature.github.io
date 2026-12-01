@@ -265,3 +265,11 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 @media(max-width:600px){.tbl.v th:nth-child(1){width:4.2em}.tbl.v th:nth-child(2){width:40%}}
 .tbl.p{table-layout:fixed}.tbl.p th:nth-child(1){width:34%}.tbl.p th:nth-child(2){width:18%}.tbl.p th:nth-child(3){width:22%}
 .tbl td{overflow-wrap:anywhere}
+.cols.tabs{grid-template-columns:repeat(7,minmax(0,1fr))}
+.cols.tabs .col{min-height:190px;padding:20px 18px 22px}
+.cols.tabs .col .t{font-size:22px}
+.cols.tabs .col p{font-size:14px;margin:0;color:var(--mut)}
+@media(max-width:1000px){.cols.tabs{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}.cols.tabs+*{}}
+@media(max-width:1000px){.scope .tap,.scope .dot{display:none}}
+@media(max-width:1000px){.cols.tabs .col{min-height:0;gap:6px;border-bottom:1px solid var(--line)}.cols.tabs .col .go{margin-top:6px}}
+@media(min-width:1001px){.groups{grid-template-columns:repeat(5,minmax(0,1fr))}}
