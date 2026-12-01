@@ -13,6 +13,7 @@ Ce document résume les conventions, les scripts, les réglages trouvés par les
 - **Latence totale** geste → son : environ 250 à 400 ms (surtout la chaîne vidéo). Les scripts n'ajoutent que 20 à 50 ms.
 - **OSC** : chaque script qui envoie choisit son **OSC Out DAT** dans son panneau de paramètres (page OSC). Pas de port dans les scripts : le routage se fait dans Max.
   - Dans le patch : `oscout2` (port 10301) pour tous les scripts récents ; `oscout3` (port 10004) pour l'état des mains (07, via `script_envoie_vers_oscout3`) et les frappes v1 (`/hit1`, `/hit7`) ; `oscout1` (OSC Out CHOP, port 10101), ancienne chaîne, à ne plus utiliser.
+  - **Paramètres des scripts (pont, depuis le 01.12.2026)** : Max → TD sur le port **10305** (`bridge_oscin`), TD → Max sur le port **10306** (`bridge_oscout`), ports réservés au pont `00_bridge.py` et à l'interface `max/td-params/`.
   - **Retour Max → TD** : `oscin2` (port 10303) écrit chaque adresse reçue dans `table1` ; `/text <texte>` s'affiche dans `text5` (n'importe quelle information envoyée par Max).
   - Après **Setup Parameters**, rechoisir `oscout2` dans « DAT OSC Out » (la valeur par défaut du code est encore `oscout1`, sauf pour le script 12).
 - **Garder les scripts actifs** : un CHOP Execute DAT vide (Value Change activé) qui surveille chaque script, sinon un CHOP sans viewer ne cuit plus et n'envoie plus d'OSC.
@@ -21,7 +22,7 @@ Ce document résume les conventions, les scripts, les réglages trouvés par les
 
 - **Données MediaPipe** : `landmarks` = coordonnées image normalisées (origine en haut à gauche, x en fraction de la largeur, y de la hauteur, z relatif). `worldLandmarks` = 3D en mètres ; pose centrée sur les hanches, **main centrée sur la main** (inutilisable pour une distance entre les deux mains). La `visibility` des mains vaut toujours 0 (non calculée) : utiliser le score de `handedness`.
 - **Coordonnées image corrigées** (utilisées partout) : `x` inchangé, `y = (1 − y) × 720/1280`. Donc x ∈ [0, 1], y ∈ [0, 0.5625], origine en bas à gauche, même unité sur les deux axes. Caméra orthographique : Ortho Width 1, Translate (0.5, 0.28125).
-- **Repère du corps 2D** (body_local_feat) : origine = moyenne des épaules et des hanches, unité = moyenne des deux diagonales du tronc (lissée), miroir de x activé.
+- **Repère du corps 2D** (body_local_feat) : origine = moyenne des épaules et des hanches, unité = moyenne des deux diagonales du tronc (lissée). Miroir de x : **coupé** dans la version de travail (`Mirrorx` = 0, réglage validé en test ; la valeur par défaut du code est encore 1).
 - **Repère du tronc 3D** (body3d_feat) : X vers la gauche de la personne, Y vers le haut le long du buste, Z vers l'avant ; gauche/droite anatomiques.
 - **Mains** : MediaPipe range les mains dans un ordre qui change ; on trie par `handedness`. h1 = main gauche, h2 = main droite. Vérifier une fois avec la main droite seule ; sinon cocher « Inverser gauche/droite ».
 - **Miroir** : ne plus le changer une fois des modèles enregistrés (postures, tracés), car il inverse le sens des gestes.
@@ -33,6 +34,7 @@ Chaque fichier se colle dans le DAT de callbacks d'un Script CHOP (ou DAT), puis
 
 | Fichier | Nom dans le patch (version de travail) | Rôle | OSC |
 |---|---|---|---|
+| 00_bridge.py | script_bridge | pont des paramètres : expose à Max les paramètres de tous les scripts qui ont un alias (table `bridge_alias`) et des paramètres natifs (table `bridge_extra`, seuils de MediaPipe), applique les réglages venus de Max, renvoie ce qui change dans TD ; crée lui-même ses tables et ses OSC DAT ; modes perform / journal / simulation | ports 10305 / 10306 (voir §4) |
 | 01_pose_image.py | script_pose_en_coord_image | 33 points en coordonnées image corrigées ; suivi d'un Filter One Euro (Filter per Sample = On) | — |
 | 02_body_local_feat.py | script_coordonnees_locales_dyn_and_features | repère du corps 2D + features de posture (8 points + 6 angles) | `/body` (134), `/body/feat` (30) |
 | 03_body3d_feat.py | script_body3d_features (ajouter un CHOP Execute) | repère du tronc 3D, 24 features (directions des bras, poignets, distances, inclinaison, torsion), One Euro par axe | `/body3d/feat` (25) |
@@ -72,6 +74,8 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
   - patch de liaison avec draw_stroke : `[route /draw/start /draw/point /draw/stroke /draw/cancel]` → `mbegin` / `[zl slice 1]`→`[prepend mpoint]` / `[zl slice 1 @zlmaxsize 4096]`→`[prepend mstroke]` / `erase` ; `[loadbang]`→`view 0 0 2`.
 - **Reconnaissance de posture** (patch FluCoMa, à verser dans le dépôt) : reçoit `/body/feat` (22 valeurs x, y et angles, sans les visibilités), `fluid.mlpclassifier~ @hiddenlayers 16 8 @activation 1 @learnrate 0.05 @maxiter 1000` ; renvoie le nom de la posture à TD par `/text` (port 10303). Avec le script 12 : classer en continu, garder la dernière classe stable (2 ou 3 fois de suite), la valider sur `/body/still 1` (petit arrêt) ; la durée envoyée avec `/body/still 0` distingue un petit arrêt d'une pose tenue ; `/body/motion` permet aussi de décider dans Max (point de passage ou arrêt marqué).
 - Ancien mécanisme (archivé dans `relative_wrists_pos`, ne cuisait plus) : immobilité en dB par image → `/pose_delta` (28 valeurs) → Max → `/text` → `text5`, fondu par un Trigger CHOP (release 2 s) sur la Font Alpha.
+- **td-params/** (interface des paramètres, voir `max/td-params/LISEZMOI.md`) : `sig_tdparams.maxpat` + `sig_tdparams.js` (`[v8ui]`), avec le pont `00_bridge.py`. Construit automatiquement l'interface de tous les scripts exposés (liste des scripts, pages en onglets, barres de LED, valeurs en 7 segments alignées sur la virgule, textes en matrice de points, thèmes ambre / vert / cyan, luminosité, glow 0 à 7). Réglages dans les deux sens sans écho ; messages à la spat5 (`/head_ypr/yawon 0.4`, `get`, `ramp`, `default`, `lock`…) par `[s to_sig_interface]` ; verrous ; coupure de l'envoi OSC d'un script ; presets de page, de script ou globaux dans `presets/sig_presets_<pièce>.json` (enregistrés aussitôt), numéros facultatifs à une décimale (`/preset/recall 21.5`, `/preset/next`), annulation du dernier rappel, contrôle après rappel (`/td/check`) ; mode concert (réglages bloqués à la souris, numéro + Entrée, Espace / flèches). Versions du 01.12.2026 : interface 0.3.7, pont 0.1.7, patch 05.
+  - Alias des scripts : `pose_img`, `body_feat_local`, `body3d`, `head_ypr`, `hands_status`, `hands_feat`, `baguette_stroke`, `draw_stroke`, `vimu`, `frappesv1_d`, `frappesv1_g`, `body_still`, et `mediapipe` (6 seuils de confiance). `pose_img`, `hands_status` et les frappes v1 n'ont pas encore de paramètres dans la version de travail (code plus ancien que le dépôt).
 - **vimu-sampler/** (3 fichiers dans le même dossier, ouvrir `vimu-sampler.maxpat`) : glisser un dossier de sons ; chaque main joue un son avec la rotation, modes 1 main-bouton, 2 archet, 3 déclenchement. Brancher son `[udpreceive]` sur `[route /vimu/l_palm /vimu/r_palm]`.
 
 ## 5. Résultats des tests et décisions
@@ -93,6 +97,16 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 - Pour 20 à 30 gestes : gestes très distincts, sous-ensembles de 4 à 8 actifs par section, ou combinaisons tracé d'une main × posture de l'autre ; ~10 tracés réels par geste + variantes ; MLP `64 32` ; mesurer une matrice de confusion tôt.
 - Postures du corps (MLP) : standardiser (`fluid.robustscale~` ou `fluid.standardize~`) et retirer les visibilités du dataset.
 - `npoints` : 32, ou 48 à 64 pour des figures complexes ; plus n'apporte rien à 25 Hz.
+
+### Pont TD ↔ Max et interface des paramètres (01.12.2026)
+- **UDP saturé** si on envoie ~160 messages d'un coup (surtout avec la vidéo) : le pont envoie le schéma par paquets de 12 messages par image ; Max envoie au plus 16 messages par tour de 33 ms ; au rappel d'un preset, seules les valeurs qui changent partent.
+- **FullPacket** : `spat5.osc.udpreceive` sort les bundles OSC sous la forme `FullPacket <taille> <adresse>` ; les dégrouper avec `[routepass FullPacket]` → `[spat5.osc.iter]`.
+- **Contrôle du schéma** : TD annonce le nombre de scripts et de paramètres ; s'il en manque, l'interface garde l'ancien schéma et redemande (bouton RELIRE).
+- **Horloges et `.toe`** : la mémoire d'un opérateur (`storage`) est sauvegardée avec le projet, mais `absTime` repart de zéro à chaque lancement de TD ; une heure enregistrée paraît alors « dans le futur » et bloquait les pings. Le pont l'oublie maintenant au démarrage.
+- **Délais `run()`** : compter en images, rattachés à `op.TDResources`, plutôt qu'en millisecondes.
+- **`key`** est un message réservé du `[v8ui]` : les touches arrivent par `[key]` → `[prepend typed]`.
+- **Glow sur les textes** essayé puis retiré : des milliers de petits points dessinés plusieurs fois bloquaient Max.
+- Les liens en pointillés autour de `bridge_oscin` dans TD sont les dépendances Python du dernier calcul ; ils disparaissent quand aucun message n'arrive, sans conséquence.
 
 ## 6. Composition
 
@@ -130,13 +144,15 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 
 ## 9. À reprendre (au 01.12.2026)
 
-1. **Signature** : faite le 01.12.2026 (photo vectorisée) ; retouches possibles plus tard.
-2. **Patchs Max** : rassembler et mettre au propre (reconnaissance de posture FluCoMa, réceptions des ports 10004 / 10101 / 10301, from_TD_OscOut1 et OscOut3), les verser dans `max/`, et documenter côté site (reçoit / traite / renvoie) ; interaction avec TouchDesigner (retour `/text`, validation de posture par `/body/still`).
-3. **Script 12** (body_still) à installer et tester dans la version de travail (calibrer le repos, régler maintien et seuils).
-4. **Version de travail** : CHOP Execute pour `script_body3d_features`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), « Only Changed » sur `script_envoie_vers_oscout3`, Font Alpha de `text5` reliée à `still` par un Trigger.
-5. **Frappes du bras v1** → script `13_arm_strike` aux conventions du dépôt (une version pour les deux mains, réglages dans le panneau, adresses parlantes).
-6. **Script de distribution** : fabriquer la version à distribuer à partir d'une liste de ce qu'on garde (vérification des dépendances, scripts identiques au dépôt, chemins personnels retirés), publiée en « release » GitHub.
-7. Site : extrait Max prêt à copier sur chaque fiche ; recherche ; captures du patch ; pages côté Max.
+1. **Interface des paramètres (td-params)** : faite le 01.12.2026. Suites possibles : page moniteur (sorties des scripts en LED, envoyées par le pont à cadence réduite), apprentissage MIDI pour l'OXI (16 encodeurs), bypass commandé depuis Max, comparaison A/B, page « Interface » du site.
+2. **Scripts sans paramètres dans la version de travail** : remplacer `script_pose_en_coord_image` et `script_hands_status_with_pinky_dist` par les versions du dépôt (01, 07) ; reporter dans le code les valeurs de référence (preset « reference ») et `oscout2` comme OSC Out par défaut, pour qu'un Setup Parameters ne casse rien.
+3. **Vérifier la cadence** de la caméra et de MediaPipe (doute sur le fps réel).
+4. **Patchs Max** : rassembler et mettre au propre (reconnaissance de posture FluCoMa, réceptions des ports 10004 / 10101 / 10301, from_TD_OscOut1 et OscOut3), les verser dans `max/`, et documenter côté site (reçoit / traite / renvoie) ; interaction avec TouchDesigner (retour `/text`, validation de posture par `/body/still`).
+5. **Script 12** (body_still) installé ; à tester dans la version de travail (calibrer le repos, régler maintien et seuils).
+6. **Version de travail** : CHOP Execute pour `script_body3d_features`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), « Only Changed » sur `script_envoie_vers_oscout3`, Font Alpha de `text5` reliée à `still` par un Trigger.
+7. **Frappes du bras v1** → script `13_arm_strike` aux conventions du dépôt (une version pour les deux mains, réglages dans le panneau, adresses parlantes).
+8. **Script de distribution** : fabriquer la version à distribuer à partir d'une liste de ce qu'on garde (vérification des dépendances, scripts identiques au dépôt, chemins personnels retirés), publiée en « release » GitHub.
+9. Site : page « Interface » (aller-retour Max ↔ TD, ports, messages, presets) ; extrait Max prêt à copier sur chaque fiche ; recherche ; captures du patch ; pages côté Max.
 
 ## 10. Reprendre le travail dans une nouvelle conversation
 

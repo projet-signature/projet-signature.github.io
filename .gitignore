@@ -26,3 +26,12 @@ _export/
 
 # site construit
 _site/
+
+# Interface td-params : réglages personnels et versions de travail du patch
+max/td-params/sig_tdparams_config.json
+max/td-params/sig_tdparams_[0-9]*.maxpat
+max/td-params/presets/*copy*.json
+max/td-params/.test_ecriture
+
+# Dossier de sorties de Claude
+Claude outputs/
