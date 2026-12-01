@@ -37,6 +37,24 @@ def trace_f(seed, W=1152, H=180):
     k = 9 + h % 7; m = 1.5 + (h >> 4) % 5 * 0.5; ph = (h >> 8) % 100 / 100 * math.pi
     return lambda x: H/2 - H*0.34 * (0.3 + 0.7*math.sin(math.pi*x/W)) * math.sin(x/W*math.pi*k + ph) * math.cos(x/W*math.pi*m)
 
+def scope_signature(ntabs, label='40 ms / div'):
+    """La forme d'onde de l'accueil : la trace écrit « SigNature » d'un seul trait (voir signature.py)."""
+    import json as _j
+    g = _j.loads((ROOT / '_atelier' / 'signature.json').read_text())
+    W, H = 1152, 180
+    def y_at(x):   # le point le plus bas de la trace autour de x : le trait des rubriques part du bas des lettres
+        ys = [py for px, py in g['pts'] if abs(px - x) < 4]
+        return max(ys) if ys else H / 2
+    marks = ''
+    for i in range(ntabs):
+        x = i * W / ntabs + 18; y = y_at(x)
+        l = f'calc({i*100/ntabs:.4f}% + 18px)'; tp = f'{y/H*100:.2f}%'
+        marks += f'<span class="tap" style="left:{l};top:{tp}"></span><span class="dot" style="left:{l};top:{tp}"></span>'
+    cx, cy = g['dot']
+    return (f'<div class="scope sig" aria-label="SigNature, écrit à la main dans la forme d\u2019onde"><div class="axis"></div>'
+            f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet"><path class="tr" d="{g["d"]}"/>'
+            f'<path class="tr" d="{g["bar"]}"/><circle class="pt" cx="{cx}" cy="{cy}" r="2.4"/></svg>{marks}<span class="div">{label}</span></div>')
+
 def scope(seed, H=180, label='40 ms / div', taps=(), ntabs=0):
     f = trace_f(seed, H=H)
     if ntabs:   # traits alignés sur des colonnes : i/n de la largeur + 18 px (comme le texte des colonnes)
@@ -293,7 +311,7 @@ def next_event(r):
 def home(spec):
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
             f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
-            + scope('signature-home', ntabs=len(TABS)) + tabs_html(TABS, '', desc=False) + next_event(''))
+            + scope_signature(len(TABS)) + tabs_html(TABS, '', desc=False) + next_event(''))
     write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
 
 def framework_hub():

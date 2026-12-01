@@ -300,3 +300,7 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 .doc blockquote p{margin:0}
 .doc h2{scroll-margin-top:24px}
 .doc table td:first-child{white-space:nowrap;font-family:"JetBrains Mono",monospace;font-size:13.5px;color:var(--mut)}
+.scope.sig{height:auto;aspect-ratio:1152/180}
+.scope.sig .tr{stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.scope .pt{fill:var(--acc)}
+@media(max-width:620px){.scope.sig .div{display:none}}
