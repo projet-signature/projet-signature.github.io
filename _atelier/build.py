@@ -272,9 +272,9 @@ FW_TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai,
            ('tests', 'Tests', 'Résultats et réglages retenus.'),
            ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
 
-def tabs_html(tabs, r):
+def tabs_html(tabs, r, desc=True):
     cls = 'tabs many' if len(tabs) > 4 else 'tabs'
-    cols = ''.join(f'<a class="tab" href="{r}{k}/index.html"><span class="t">{t}</span><span class="p">{p}</span></a>' for k, t, p in tabs)
+    cols = ''.join(f'<a class="tab" href="{r}{k}/index.html"><span class="t">{t}</span>' + (f'<span class="p">{p}</span>' if desc else '') + '</a>' for k, t, p in tabs)
     return f'<nav class="{cls}" style="--n:{len(tabs)}" aria-label="Rubriques">{cols}</nav>'
 
 def next_event(r):
@@ -293,7 +293,7 @@ def next_event(r):
 def home(spec):
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
             f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
-            + scope('signature-home', ntabs=len(TABS)) + tabs_html(TABS, '') + next_event(''))
+            + scope('signature-home', ntabs=len(TABS)) + tabs_html(TABS, '', desc=False) + next_event(''))
     write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
 
 def framework_hub():
