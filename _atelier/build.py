@@ -19,8 +19,8 @@ esc = lambda s: html.escape(str(s), quote=True)
 md = lambda s: markdown.markdown(re.sub(r'([^\n])\n(- |\d+\. |\|)', r'\1\n\n\2', s), extensions=['fenced_code', 'tables'])
 mdi = lambda s: re.sub(r'^<p>|</p>$', '', md(str(s)).strip())
 RATE = {'continu': 'en continu', 'donnee': 'à chaque donnée', 'evenement': 'par événement'}
-NAV = [('demarrer', 'Démarrer'), ('scripts', 'Scripts'), ('osc', 'OSC'), ('conventions', 'Conventions'),
-       ('tests', 'Tests'), ('patch', 'Patch'), ('apropos', 'À propos')]
+NAV = [('apropos', 'À propos'), ('demarrer', 'Démarrer'), ('scripts', 'Scripts'), ('osc', 'OSC'), ('conventions', 'Conventions'),
+       ('tests', 'Tests'), ('patch', 'Patch')]
 LIC = (f'Code <a href="{REPO}/blob/main/LICENSE">MIT</a> · textes '
        '<a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>')
 
@@ -254,13 +254,13 @@ def chain_svg():
     s += f'<text class="s" x="586" y="{y+h+26}">retour /text · 10303</text>'
     return f'<svg class="chain" viewBox="0 0 {W} {H}" role="img" aria-label="Chaîne : caméra, MediaPipe, scripts TouchDesigner, Max, son ; retour de Max vers TouchDesigner">{s}</svg>'
 
-TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
+TABS = [('apropos', 'À propos', 'Le projet, l\u2019équipe, les outils.'),
+        ('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
         ('scripts', 'Scripts', 'Une fiche par script, et ce que chacun envoie.'),
         ('osc', 'OSC', 'Toutes les adresses, par port, valeur par valeur.'),
         ('conventions', 'Conventions', 'Repères, mains, miroir, cadence.'),
         ('tests', 'Tests', 'Résultats et réglages retenus.'),
-        ('patch', 'Patch', 'Les zones du patch, travail et distribution.'),
-        ('apropos', 'À propos', 'Le projet, l\u2019équipe, les outils.')]
+        ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
 
 def home(spec):
     n = len(TABS); taps = [i * 1152 / n + 18 for i in range(n)]
@@ -269,8 +269,7 @@ def home(spec):
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
             f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
             + scope('signature-home', taps=taps)
-            + f'<div class="cols tabs">{cols}</div>'
-            + f'<section class="s" style="padding-top:72px"><p class="label">La chaîne actuelle (d’autres capteurs ou logiciels peuvent s’y brancher)</p>{chain_svg()}</section>')
+            + f'<div class="cols tabs">{cols}</div>')
     write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
 
 def scripts_index(spec):
@@ -315,7 +314,7 @@ def text_page(name):
     title, lead = m.group(1).strip(), m.group(2).strip()
     rest = src[m.end():]
     body = (f'<div class="ctitle"><h1>{esc(title)}</h1>' + (f'<p class="lead" style="max-width:62ch">{mdi(lead)}</p>' if lead else '') + '</div>'
-            + scope(f'signature-{name}', H=120, label='') + f'<div class="doc">{md(rest)}</div>')
+            + scope(f'signature-{name}', H=120, label='') + f'<div class="doc">{md(rest).replace("<!-- chaine -->", chain_svg())}</div>')
     write(f'{name}/index.html', shell(f'{title} · SigNature', 1, name, body))
 
 def main():

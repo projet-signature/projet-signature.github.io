@@ -269,7 +269,13 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 .cols.tabs .col{min-height:190px;padding:20px 18px 22px}
 .cols.tabs .col .t{font-size:22px}
 .cols.tabs .col p{font-size:14px;margin:0;color:var(--mut)}
-@media(max-width:1000px){.cols.tabs{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}.cols.tabs+*{}}
 @media(max-width:1000px){.scope .tap,.scope .dot{display:none}}
-@media(max-width:1000px){.cols.tabs .col{min-height:0;gap:6px;border-bottom:1px solid var(--line)}.cols.tabs .col .go{margin-top:6px}}
+
 @media(min-width:1001px){.groups{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* accueil : 7 colonnes sur une ligne ; en quinconce (4 + 3) quand c'est plus étroit ; empilées sur téléphone */
+@media(max-width:1000px){.cols.tabs{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .cols.tabs .col{grid-column:span 2;min-height:170px;border-bottom:1px solid var(--line)}
+ .cols.tabs .col:nth-child(5){grid-column:2 / span 2}
+ .cols.tabs{border-bottom:0}}
+@media(max-width:620px){.cols.tabs{grid-template-columns:minmax(0,1fr)}
+ .cols.tabs .col,.cols.tabs .col:nth-child(5){grid-column:auto;min-height:0;gap:6px}.cols.tabs .col .go{margin-top:6px}}

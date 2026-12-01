@@ -4,7 +4,9 @@ Ce qui vaut pour tous les scripts.
 
 ## Chaîne
 
-Caméra (NDI) → MediaPipe dans TouchDesigner (JSON : `pose_results`, `hand_results`) → scripts Python dans des Script CHOP → OSC → Max (reconnaissance, son) → retour éventuel vers TouchDesigner (`/text`).
+La chaîne actuelle. D'autres capteurs (centrales inertielles, piézos) ou d'autres logiciels peuvent s'y brancher : tout passe par des messages OSC.
+
+<!-- chaine -->
 
 - **Cadence** : 21 à 25 nouvelles données par seconde (outil `mp_rate`). Les scripts mesurent le temps réel entre deux données : ils fonctionnent aussi à 60 Hz.
 - **Latence** geste → son : environ 250 à 400 ms, surtout dans la chaîne vidéo. Les scripts n'ajoutent que 20 à 50 ms.
