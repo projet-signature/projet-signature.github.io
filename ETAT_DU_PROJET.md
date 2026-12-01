@@ -1,4 +1,4 @@
-# Projet MediaPipe · TouchDesigner · Max — état au 30.11.2026
+# SigNature · MediaPipe · TouchDesigner · Max — état au 01.12.2026
 
 Détection du corps, de la tête et des mains avec MediaPipe dans TouchDesigner, envoi en OSC vers Max/MSP, pour des pièces de musique étendue (geste, reconnaissance de postures et de tracés, frappes, capteurs virtuels).
 
@@ -113,6 +113,32 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 5. **Gestes à écrire** : quantité de mouvement, contraction du corps (immobilité : script 12, à tester).
 6. **body3d_feat** : vérifier les signes (bras sur le côté, devant), comparer au modèle 2D dans le classifieur ; un `valid` par bras.
 
-## 8. Reprendre le travail dans une nouvelle conversation
+## 8. Dépôt GitHub et site
 
-Joindre (ou mettre dans un Projet Claude) ce document et les fichiers concernés, puis dire sur quoi on travaille. Indiquer les noms réels des opérateurs dans le patch s'ils diffèrent de ceux du tableau.
+- **Dépôt** : `projet-signature/projet-signature.github.io` (organisation GitHub `projet-signature`). Licences : code MIT, textes CC BY 4.0. `composition/` et `_export/` restent hors du dépôt (`.gitignore`).
+- **Site** : https://projet-signature.github.io, construit et publié par GitHub Actions à chaque dépôt (`.github/workflows/pages.yml`, Settings › Pages › Source = GitHub Actions). Après une mise à jour, recharger avec Cmd+Maj+R (cache de 10 min).
+- **Générateur** : `_atelier/build.py` (même principe et même feuille de style qu'EMC Studio, accent bleu ciel, `_atelier/assets/sig.css`).
+  - `site/scripts.yaml` : une entrée par script (résumé, entrées, sorties, messages OSC valeur par valeur, notes) ; les totaux sont vérifiés.
+  - Les tableaux de réglages sont lus dans le code des scripts (`onSetupParameters`).
+  - `site/pages/*.md` : À propos, Œuvres, Événements, Démarrer, Conventions (avec le schéma de la chaîne : `<!-- chaine -->`), Tests, Patch.
+  - `site/events.yaml` : événements ; l'accueil affiche « Prochain événement » jusqu'à la date de fin.
+  - Signature manuscrite de l'accueil : `_atelier/signature.py` → `_atelier/signature.json` (police à un trait EMS Allure, `_atelier/polices/`, redressée et lissée). À remplacer par la vraie signature de Gilbert (photo à vectoriser).
+- **Structure du site** : accueil (À propos · Œuvres · Événements · Framework, suspendus à la forme d'onde) ; Framework = carrefour technique (Démarrer, Scripts avec le tableau « Ce que chaque script envoie », OSC, Conventions, Tests, Patch). Version anglaise prévue plus tard.
+- **Travail sur le dossier** : le dossier local `projet-mediapipe-td` est la copie de travail du dépôt. Claude dépose sur GitHub depuis son espace de travail (accès par l'application Claude installée sur l'organisation), puis remet à jour le `.git` du dossier local. Dire « publie » après une modification.
+
+## 9. À reprendre (au 01.12.2026)
+
+1. **Signature** : vectoriser la photo de la signature de Gilbert (trait foncé sur blanc, un seul geste) et la faire écrire par la forme d'onde de l'accueil.
+2. **Patchs Max** : rassembler et mettre au propre (reconnaissance de posture FluCoMa, réceptions des ports 10004 / 10101 / 10301, from_TD_OscOut1 et OscOut3), les verser dans `max/`, et documenter côté site (reçoit / traite / renvoie) ; interaction avec TouchDesigner (retour `/text`, validation de posture par `/body/still`).
+3. **Script 12** (body_still) à installer et tester dans la version de travail (calibrer le repos, régler maintien et seuils).
+4. **Version de travail** : CHOP Execute pour `script_body3d_features`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), « Only Changed » sur `script_envoie_vers_oscout3`, Font Alpha de `text5` reliée à `still` par un Trigger.
+5. **Frappes du bras v1** → script `13_arm_strike` aux conventions du dépôt (une version pour les deux mains, réglages dans le panneau, adresses parlantes).
+6. **Script de distribution** : fabriquer la version à distribuer à partir d'une liste de ce qu'on garde (vérification des dépendances, scripts identiques au dépôt, chemins personnels retirés), publiée en « release » GitHub.
+7. Site : extrait Max prêt à copier sur chaque fiche ; recherche ; captures du patch ; pages côté Max.
+
+## 10. Reprendre le travail dans une nouvelle conversation
+
+1. Ouvrir une nouvelle conversation **dans le Projet Claude « SigNature TD MediaPipe »** (ce document y est à jour).
+2. Relier le dossier `projet-mediapipe-td` à la conversation : menu **+** › Ajouter un dossier (c'est un lien, pas une copie).
+3. Dire sur quoi on travaille (par exemple : « on reprend avec la photo de la signature » ou « on passe aux patchs Max »). Claude relie le dépôt GitHub à la conversation pour pouvoir publier.
+4. Pour une analyse du patch : relancer `export_patch` dans la version de travail et préciser de quel `.toe` il vient.
