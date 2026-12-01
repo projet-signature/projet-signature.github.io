@@ -37,10 +37,14 @@ def trace_f(seed, W=1152, H=180):
     k = 9 + h % 7; m = 1.5 + (h >> 4) % 5 * 0.5; ph = (h >> 8) % 100 / 100 * math.pi
     return lambda x: H/2 - H*0.34 * (0.3 + 0.7*math.sin(math.pi*x/W)) * math.sin(x/W*math.pi*k + ph) * math.cos(x/W*math.pi*m)
 
-def scope(seed, H=180, label='40 ms / div', taps=()):
+def scope(seed, H=180, label='40 ms / div', taps=(), ntabs=0):
     f = trace_f(seed, H=H)
-    marks = ''.join(f'<span class="tap" style="left:{x/1152*100:.3f}%;top:{f(x):.1f}px"></span>'
-                    f'<span class="dot" style="left:{x/1152*100:.3f}%;top:{f(x):.1f}px"></span>' for x in taps)
+    if ntabs:   # traits alignés sur des colonnes : i/n de la largeur + 18 px (comme le texte des colonnes)
+        pos = [(f'calc({i*100/ntabs:.4f}% + 18px)', i * 1152 / ntabs + 18) for i in range(ntabs)]
+    else:
+        pos = [(f'{x/1152*100:.3f}%', x) for x in taps]
+    marks = ''.join(f'<span class="tap" style="left:{l};top:{f(x):.1f}px"></span>'
+                    f'<span class="dot" style="left:{l};top:{f(x):.1f}px"></span>' for l, x in pos)
     return (f'<div class="scope" style="--h:{H}px" aria-hidden="true"><div class="axis"></div>'
             f'<svg viewBox="0 0 1152 {H}" preserveAspectRatio="none"><path class="tr" d="{trace(seed, H=H)}"/></svg>'
             f'{marks}<span class="div">{label}</span></div>')
@@ -263,13 +267,12 @@ TABS = [('apropos', 'À propos', 'Le projet, l\u2019équipe, les outils.'),
         ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
 
 def home(spec):
-    n = len(TABS); taps = [i * 1152 / n + 18 for i in range(n)]
-    cols = ''.join(f'<a class="col" href="{k}/index.html"><span class="t">{t}</span><p>{p}</p><span class="go"><span></span><span>→</span></span></a>'
+    cols = ''.join(f'<a class="tab" href="{k}/index.html"><span class="t">{t}</span><span class="p">{p}</span></a>'
                    for k, t, p in TABS)
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
             f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
-            + scope('signature-home', taps=taps)
-            + f'<div class="cols tabs">{cols}</div>')
+            + scope('signature-home', ntabs=len(TABS))
+            + f'<nav class="tabs" aria-label="Rubriques">{cols}</nav>')
     write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
 
 def scripts_index(spec):

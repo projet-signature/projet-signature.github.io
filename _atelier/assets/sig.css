@@ -265,17 +265,29 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 @media(max-width:600px){.tbl.v th:nth-child(1){width:4.2em}.tbl.v th:nth-child(2){width:40%}}
 .tbl.p{table-layout:fixed}.tbl.p th:nth-child(1){width:34%}.tbl.p th:nth-child(2){width:18%}.tbl.p th:nth-child(3){width:22%}
 .tbl td{overflow-wrap:anywhere}
-.cols.tabs{grid-template-columns:repeat(7,minmax(0,1fr))}
-.cols.tabs .col{min-height:190px;padding:20px 18px 22px}
-.cols.tabs .col .t{font-size:22px}
-.cols.tabs .col p{font-size:14px;margin:0;color:var(--mut)}
-@media(max-width:1000px){.scope .tap,.scope .dot{display:none}}
-
+.groups{}
 @media(min-width:1001px){.groups{grid-template-columns:repeat(5,minmax(0,1fr))}}
-/* accueil : 7 colonnes sur une ligne ; en quinconce (4 + 3) quand c'est plus étroit ; empilées sur téléphone */
-@media(max-width:1000px){.cols.tabs{grid-template-columns:repeat(8,minmax(0,1fr))}
- .cols.tabs .col{grid-column:span 2;min-height:170px;border-bottom:1px solid var(--line)}
- .cols.tabs .col:nth-child(5){grid-column:2 / span 2}
- .cols.tabs{border-bottom:0}}
-@media(max-width:620px){.cols.tabs{grid-template-columns:minmax(0,1fr)}
- .cols.tabs .col,.cols.tabs .col:nth-child(5){grid-column:auto;min-height:0;gap:6px}.cols.tabs .col .go{margin-top:6px}}
+/* accueil : rubriques suspendues aux traits de la forme d'onde, sans cadres */
+.tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:24px;border-bottom:1px solid var(--line)}
+.tab{position:relative;display:flex;flex-direction:column;gap:8px;padding:44px 14px 0 18px}
+.tab::before{content:"";position:absolute;left:18px;top:0;height:36px;width:1px;background:var(--acc)}
+.tab::after{content:"";position:absolute;left:15px;top:33px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.tab .t{font-size:22px;font-weight:300;letter-spacing:-.02em;line-height:1.1}
+.tab .p{font-size:14px;line-height:1.45;color:var(--mut)}
+.tab:hover .t{color:var(--acct)}
+.tab:hover::before{width:2px}
+/* plus étroit : titres seuls, en quinconce (une rubrique sur deux descend plus bas) */
+@media(max-width:1000px){
+ .tab{padding-top:40px}.tab .p{display:none}.tab .t{font-size:18px;white-space:nowrap}
+ .tab:nth-child(odd){padding-top:100px}.tab:nth-child(odd)::before{height:92px}.tab:nth-child(odd)::after{top:89px}}
+/* téléphone : une liste */
+@media(max-width:620px){
+ .scope .tap,.scope .dot{display:none}
+ .tabs{grid-template-columns:minmax(0,1fr);padding-bottom:0;border-bottom:0}
+ .tab,.tab:nth-child(odd){padding:16px 0 16px 22px;border-bottom:1px solid var(--line)}
+ .tab .p{display:block}.tab .t{white-space:normal}
+ .tab::before,.tab:nth-child(odd)::before{left:0;top:0;height:100%}
+ .tab::after,.tab:nth-child(odd)::after{display:none}}
+/* liens visibles dans les textes */
+.lead a,.note a,.doc a,.tbl td a{color:var(--acct);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.lead a:hover,.note a:hover,.doc a:hover{color:var(--ink)}
