@@ -16,6 +16,12 @@ La chaîne actuelle détecte le corps et les mains avec MediaPipe dans TouchDesi
 
 Ce site documente les scripts et les patchs, ce qu'ils mesurent et ce qu'ils envoient, pour pouvoir les reprendre, les faire évoluer et les partager.
 
+## Partenaires
+
+HEM Genève · CIMME · [Flashback 66](https://ensembleflashback.fr/) · IRMAS (Institut de recherche en musique et arts de la scène).
+
+SigNature prolonge les recherches sur le geste du percussionniste menées à la HEM avec le projet GeKiPe (Geste, Kinect et Percussion), initié par Philippe Spiesser.
+
 ## Remerciements et outils tiers
 
 - [MediaPipe](https://ai.google.dev/edge/mediapipe) (Google, licence Apache 2.0).

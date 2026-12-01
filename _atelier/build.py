@@ -16,11 +16,11 @@ ROOT = Path(sys.argv[1]); OUT = Path(sys.argv[2])
 ASSETS = ROOT / '_atelier' / 'assets'
 REPO = 'https://github.com/projet-signature/projet-signature.github.io'
 esc = lambda s: html.escape(str(s), quote=True)
-md = lambda s: markdown.markdown(re.sub(r'([^\n])\n(- |\d+\. |\|)', r'\1\n\n\2', s), extensions=['fenced_code', 'tables'])
+md = lambda s: markdown.markdown(re.sub(r'(^|\n)([^|\n][^\n]*)\n(- |\d+\. |\|)', r'\1\2\n\n\3', s), extensions=['fenced_code', 'tables', 'attr_list'])
 mdi = lambda s: re.sub(r'^<p>|</p>$', '', md(str(s)).strip())
 RATE = {'continu': 'en continu', 'donnee': 'à chaque donnée', 'evenement': 'par événement'}
-NAV = [('apropos', 'À propos'), ('demarrer', 'Démarrer'), ('scripts', 'Scripts'), ('osc', 'OSC'), ('conventions', 'Conventions'),
-       ('tests', 'Tests'), ('patch', 'Patch')]
+NAV = [('apropos', 'À propos'), ('oeuvres', 'Œuvres'), ('evenements', 'Événements'), ('framework', 'Framework')]
+FW = {'demarrer', 'scripts', 'osc', 'conventions', 'tests', 'patch', 'framework'}
 LIC = (f'Code <a href="{REPO}/blob/main/LICENSE">MIT</a> · textes '
        '<a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>')
 
@@ -51,7 +51,10 @@ def scope(seed, H=180, label='40 ms / div', taps=(), ntabs=0):
 
 def shell(title, depth, here, body):
     r = '../' * depth
-    nav = ''.join(f'<a class="nl" href="{r}{k}/index.html"{" aria-current=page" if k == here else ""}>{v}</a>' for k, v in NAV)
+    cur = 'framework' if here in FW else here
+    nav = ''.join(f'<a class="nl" href="{r}{k}/index.html"{" aria-current=page" if k == cur else ""}>{v}</a>' for k, v in NAV)
+    crumb = (f'<span class="crumb">›</span><a class="crumb" href="{r}framework/index.html">Framework</a>'
+             if here in FW and here != 'framework' else '')
     return f'''<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -62,7 +65,7 @@ def shell(title, depth, here, body):
 </head>
 <body>
 <div class="wrap">
-<header class="top"><a href="{r}index.html">SigNature<span class="tilde">~</span></a><nav class="topnav">{nav}</nav></header>
+<header class="top"><span class="home"><a href="{r}index.html">SigNature<span class="tilde">~</span></a>{crumb}</span><nav class="topnav">{nav}</nav></header>
 {body}
 <footer><span>SigNature · composition gestuelle · Gilbert Nouno</span><span>{LIC}</span></footer>
 </div>
@@ -258,22 +261,46 @@ def chain_svg():
     s += f'<text class="s" x="586" y="{y+h+26}">retour /text · 10303</text>'
     return f'<svg class="chain" viewBox="0 0 {W} {H}" role="img" aria-label="Chaîne : caméra, MediaPipe, scripts TouchDesigner, Max, son ; retour de Max vers TouchDesigner">{s}</svg>'
 
-TABS = [('apropos', 'À propos', 'Le projet, l\u2019équipe, les outils.'),
-        ('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
-        ('scripts', 'Scripts', 'Une fiche par script, et ce que chacun envoie.'),
-        ('osc', 'OSC', 'Toutes les adresses, par port, valeur par valeur.'),
-        ('conventions', 'Conventions', 'Repères, mains, miroir, cadence.'),
-        ('tests', 'Tests', 'Résultats et réglages retenus.'),
-        ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
+TABS = [('apropos', 'À propos', 'Le projet, l\u2019équipe, les partenaires.'),
+        ('oeuvres', 'Œuvres', 'Les pièces écrites avec SigNature.'),
+        ('evenements', 'Événements', 'Résidences, journées d\u2019étude, ateliers, concerts.'),
+        ('framework', 'Framework', 'Les outils : scripts, messages OSC, réglages.')]
+FW_TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai, ports.'),
+           ('scripts', 'Scripts', 'Une fiche par script, et ce que chacun envoie.'),
+           ('osc', 'OSC', 'Toutes les adresses, par port, valeur par valeur.'),
+           ('conventions', 'Conventions', 'La chaîne, les repères, les mains, le miroir.'),
+           ('tests', 'Tests', 'Résultats et réglages retenus.'),
+           ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
+
+def tabs_html(tabs, r):
+    cls = 'tabs many' if len(tabs) > 4 else 'tabs'
+    cols = ''.join(f'<a class="tab" href="{r}{k}/index.html"><span class="t">{t}</span><span class="p">{p}</span></a>' for k, t, p in tabs)
+    return f'<nav class="{cls}" style="--n:{len(tabs)}" aria-label="Rubriques">{cols}</nav>'
+
+def next_event(r):
+    evs = yaml.safe_load((ROOT / 'site' / 'events.yaml').read_text()) or []
+    rows = ''
+    for e in sorted(evs, key=lambda e: e['start']):
+        rows += (f'<a class="row" data-end="{e["end"]}" href="{r}evenements/index.html#{e["anchor"]}">'
+                 f'<span class="d">{esc(e["dates"])}</span><span class="t">{esc(e["title"])}</span><span class="c">{esc(e["place"])} →</span></a>')
+    if not rows:
+        return ''
+    return (f'<section class="latest" id="next"><p class="label">Prochain événement</p>{rows}</section>'
+            '<script>(()=>{const d=new Date().toISOString().slice(0,10);let n=0;'
+            'document.querySelectorAll("#next .row").forEach(a=>{if(a.dataset.end<d)a.remove();else n++});'
+            'if(!n)document.getElementById("next").remove()})();</script>')
 
 def home(spec):
-    cols = ''.join(f'<a class="tab" href="{k}/index.html"><span class="t">{t}</span><span class="p">{p}</span></a>'
-                   for k, t, p in TABS)
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
             f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
-            + scope('signature-home', ntabs=len(TABS))
-            + f'<nav class="tabs" aria-label="Rubriques">{cols}</nav>')
+            + scope('signature-home', ntabs=len(TABS)) + tabs_html(TABS, '') + next_event(''))
     write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
+
+def framework_hub():
+    body = (f'<div class="ctitle"><h1>Framework</h1><p class="lead" style="max-width:62ch">Les outils de SigNature : détection du geste avec MediaPipe dans TouchDesigner, '
+            f'envoi en OSC vers Max. Ce qu\u2019ils mesurent, ce qu\u2019ils envoient, comment les installer et les régler.</p></div>'
+            + scope('signature-framework', ntabs=len(FW_TABS), label='') + tabs_html(FW_TABS, '../'))
+    write('framework/index.html', shell('Framework · SigNature', 1, 'framework', body))
 
 def scripts_index(spec):
     cells = ''
@@ -328,8 +355,8 @@ def main():
     by_slug = {s['slug']: s for s in spec['scripts']}
     for s in spec['scripts']:
         script_page(s, spec['ports'], by_slug)
-    home(spec); scripts_index(spec); osc_index(spec)
-    for p in ('demarrer', 'conventions', 'tests', 'patch', 'apropos'):
+    home(spec); framework_hub(); scripts_index(spec); osc_index(spec)
+    for p in ('demarrer', 'conventions', 'tests', 'patch', 'apropos', 'oeuvres', 'evenements'):
         text_page(p)
     (OUT / '.nojekyll').write_text('')
     print('site construit :', sum(1 for _ in OUT.rglob('*.html')), 'pages dans', OUT)
