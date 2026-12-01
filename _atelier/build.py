@@ -253,7 +253,7 @@ def home(spec):
                                       ('osc', 'Référence OSC', 'Toutes les adresses, par port, valeur par valeur.', 'Les messages'),
                                       ('tests', 'Tests', 'Résultats et réglages retenus.', 'Les décisions')])
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
-            f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · projet de recherche</span></div></div>'
+            f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · CIMME, HEM Genève</span></div></div>'
             + scope('signature-home')
             + f'<section class="s" style="padding-top:56px"><p class="label">La chaîne actuelle (d’autres capteurs ou logiciels peuvent s’y brancher)</p>{chain_svg()}</section>'
             + f'<section class="s" style="padding-top:56px"><h2>Ce que chaque script envoie</h2>'

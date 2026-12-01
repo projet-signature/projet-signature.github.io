@@ -1,6 +1,8 @@
 # À propos
 
-SigNature est un projet de recherche en composition gestuelle de Gilbert Nouno.
+SigNature est un projet de recherche du [CIMME](https://hesge.ch/hem/la-hem/campus/centre-interdisciplinaire-les-musiques-medias-experimentaux-cimme) (Centre interdisciplinaire pour les musiques et médias expérimentaux) de la HEM (Haute école de musique de Genève), mené par Gilbert Nouno (recherche, design, composition), en collaboration avec Philippe Spiesser (interprétation) et Alexander Vert (compositeur invité).
+
+SigNature propose un environnement de création ouvert (*open framework*) aux artistes qui souhaitent faire du geste un moteur de la composition musicale et multimédia.
 
 ## Le projet
 
