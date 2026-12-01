@@ -1,65 +1,80 @@
 #!/usr/bin/env python3
-"""Calcule le tracé « SigNature » écrit à la main (une seule ligne, comme une signature) pour la forme d'onde de l'accueil.
+"""Calcule le tracé « SigNature » écrit à la main, d'un seul trait, pour la forme d'onde de l'accueil.
 Outil de développement : python3 _atelier/signature.py  →  _atelier/signature.json (lu par build.py).
-Police à un trait : Hershey « scripts » (pip install Hershey-Fonts). Le point du i et la barre du t sont posés à part."""
-import json
+Police à un trait : EMS Allure (Sheldon B. Michaels, d'après Allura de Rob Leuschke ; SIL Open Font License),
+fichier _atelier/polices/EMSAllure.svg. Les lettres sont reliées par des raccords arrondis, le tout lissé (Chaikin) ;
+le point du i et la barre du t restent à part, comme dans une vraie signature."""
+import re, math, json, html
 from pathlib import Path
-from HersheyFonts import HersheyFonts
-import math
+import re,sys,html
+def load(fn):
+    t=open(fn).read()
+    fu=float(re.search(r'units-per-em="([\d.]+)"',t).group(1))
+    asc=float((re.search(r'ascent="(-?[\d.]+)"',t) or re.search(r'cap-height="(-?[\d.]+)"',t)).group(1))
+    dflt=float(re.search(r'horiz-adv-x="([\d.]+)"',t).group(1))
+    G={}
+    for m in re.finditer(r'<glyph([^>]*)/?>',t):
+        a=m.group(1)
+        u=re.search(r'unicode="([^"]*)"',a)
+        if not u: continue
+        u=html.unescape(u.group(1))
+        d=re.search(r'\sd="([^"]*)"',a); adv=re.search(r'horiz-adv-x="([\d.]+)"',a)
+        G[u]=(d.group(1) if d else '', float(adv.group(1)) if adv else dflt)
+    return G,fu,asc
 W,H=1152,180
-f=HersheyFonts(); f.load_default_font('scripts'); f.normalize_rendering(100)
-S=[[(x,-y) for x,y in s] for s in f.strokes_for_text('SigNature')]
-dot=S[1]; bar=S[10]; main=[s for i,s in enumerate(S) if i not in (1,10)]
-# trait continu : raccords arrondis entre les traits (le stylo ne se lève pas)
-def bez(a,b,depth):
-    dx=b[0]-a[0]; c1=(a[0]+dx*0.35+4,a[1]+depth); c2=(b[0]-dx*0.35-4,b[1]+depth)
-    return [((1-t)**3*a[0]+3*(1-t)**2*t*c1[0]+3*(1-t)*t*t*c2[0]+t**3*b[0],
-             (1-t)**3*a[1]+3*(1-t)**2*t*c1[1]+3*(1-t)*t*t*c2[1]+t**3*b[1]) for t in [i/14 for i in range(1,14)]]
-pts=list(main[0])
-for s in main[1:]:
-    a=pts[-1]; b=s[0]; dist=abs(b[0]-a[0])+abs(b[1]-a[1])
-    if dist>12:
-        pts+=bez(a,b,22 if b[0]-a[0]>25 else 10)
-    pts+=s
-sc=1.45; tw=391*sc; x0=(W-tw)/2; top=(H-100*sc)/2
-T=lambda p:(x0+p[0]*sc, top+(p[1]+100)*sc)
-pts=[T(p) for p in pts]; dotp=[T(p) for p in dot]; barp=[T(p) for p in bar]
-# lissage Catmull-Rom (densification)
-def cr(P,n=6):
-    out=[]
-    for i in range(len(P)-1):
-        p0=P[max(i-1,0)];p1=P[i];p2=P[i+1];p3=P[min(i+2,len(P)-1)]
-        for k in range(n):
-            t=k/n;t2=t*t;t3=t2*t
-            out.append(tuple(0.5*((2*p1[j])+(-p0[j]+p2[j])*t+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t2+(-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t3) for j in (0,1)))
-    out.append(P[-1]); return out
-
-# dédoublonner les points identiques consécutifs
-P=[pts[0]]
-for p in pts[1:]:
-    if abs(p[0]-P[-1][0])+abs(p[1]-P[-1][1])>0.3: P.append(p)
-sig=cr(P,4)
-# ondes d'entrée et de sortie, qui rejoignent le début et la fin de la signature
-def wave(xa,xb,ya,yb,ph,k=7,A=26,into=True):
-    out=[];n=int(abs(xb-xa)/3)
-    for i in range(n+1):
-        x=xa+(xb-xa)*i/n; u=i/n
-        env=(1-u) if into else u          # l'onde s'éteint en arrivant au stylo
-        base=H/2 + (ya-H/2)*(u if into else 1) if into else yb+(H/2-yb)*u
-        y=base + A*math.sin(x/W*math.pi*k+ph)*math.sin(math.pi*min(u,1-u)*0+math.pi/2)*(env if into else (1-env*0))*(1 if into else u)
-        out.append((x,y))
+HERE=Path(__file__).parent
+G,fu,asc=load(HERE/'polices'/'EMSAllure.svg')
+def subpaths(d):
+    out=[];cur=None
+    for cmd,nums in re.findall(r'([ML])\s*([-\d.\s]+)',d):
+        v=[float(n) for n in nums.split()]
+        ps=[(v[i],-v[i+1]) for i in range(0,len(v),2)]
+        if cmd=='M': cur=list(ps); out.append(cur)
+        else: cur.extend(ps)
     return out
-L=wave(0,sig[0][0],sig[0][1],None,0.6,into=True)
-R=wave(sig[-1][0],W,None,sig[-1][1],1.3,into=False)
-allp=L+sig+R
-d='M'+' L'.join(f'{x:.1f} {y:.1f}' for x,y in allp)
-dd='M'+' L'.join(f'{x:.1f} {y:.1f}' for x,y in dotp+[ (dotp[0][0]+1.5,dotp[0][1]) ])
-
-data = {
-    "d": d,
-    "bar": f"M{barp[0][0]:.1f} {barp[0][1]+2:.1f} Q{(barp[0][0]+barp[-1][0])/2:.1f} {barp[0][1]-3:.1f} {barp[-1][0]+4:.1f} {barp[-1][1]-1:.1f}",
-    "dot": [round(dotp[0][0], 1), round(dotp[0][1], 1)],
-    "pts": [[round(x, 1), round(y, 1)] for x, y in allp[::2]],
-}
-Path(__file__).with_name("signature.json").write_text(json.dumps(data))
-print("signature.json :", len(data["pts"]), "points")
+main=[];extra=[];x=0
+for ch in 'SigNature':
+    d,adv=G[ch]
+    for k,sp in enumerate(subpaths(d)):
+        sp=[(px+x,py) for px,py in sp]
+        L=sum(math.dist(sp[i],sp[i+1]) for i in range(len(sp)-1))
+        (extra if (k>0 and L<260) else main).append(sp)
+    x+=adv
+def bez(a,b,depth):
+    dx=b[0]-a[0]; c1=(a[0]+dx*0.35,a[1]+depth); c2=(b[0]-dx*0.35,b[1]+depth)
+    return [((1-t)**3*a[0]+3*(1-t)**2*t*c1[0]+3*(1-t)*t*t*c2[0]+t**3*b[0],(1-t)**3*a[1]+3*(1-t)**2*t*c1[1]+3*(1-t)*t*t*c2[1]+t**3*b[1]) for t in [i/16 for i in range(1,16)]]
+pts=list(main[0])
+for sp in main[1:]:
+    a=pts[-1];b=sp[0]
+    if math.dist(a,b)>25: pts+=bez(a,b,60)
+    pts+=sp
+def chaikin(P,it=2):
+    for _ in range(it):
+        Q=[P[0]]
+        for i in range(len(P)-1):
+            p,q=P[i],P[i+1]
+            Q+= [(0.75*p[0]+0.25*q[0],0.75*p[1]+0.25*q[1]),(0.25*p[0]+0.75*q[0],0.25*p[1]+0.75*q[1])]
+        Q.append(P[-1]); P=Q
+    return P
+pts=chaikin(pts,3); extra=[chaikin(e,2) for e in extra]
+xs=[p[0] for p in pts]; ys=[p[1] for p in pts]
+minx,maxx,miny,maxy=min(xs),max(xs),min(ys),max(ys)
+sc=150/(maxy-miny); tw=(maxx-minx)*sc
+if tw>640: sc=640/(maxx-minx); tw=640
+x0=(W-tw)/2; y0=(H-(maxy-miny)*sc)/2
+T=lambda p:(x0+(p[0]-minx)*sc, y0+(p[1]-miny)*sc)
+sig=[T(p) for p in pts]; ex=[[T(p) for p in e] for e in extra]
+def wave(xa,xb,y_end,into,ph):
+    n=int(abs(xb-xa)/3);out=[]
+    for i in range(n+1):
+        u=i/n; x=xa+(xb-xa)*u
+        if into: base=H/2+(y_end-H/2)*u**2; amp=24*(1-u)
+        else: base=y_end+(H/2-y_end)*(1-(1-u)**2); amp=24*u
+        out.append((x, base+amp*math.sin(x/W*math.pi*7+ph)))
+    return out
+allp=wave(0,sig[0][0],sig[0][1],True,0.6)+sig+wave(sig[-1][0],W,sig[-1][1],False,1.3)
+fmt=lambda P:'M'+' L'.join(f'{x:.1f} {y:.1f}' for x,y in P)
+data={'d':fmt(allp),'extra':[fmt(e) for e in ex],'pts':[[round(x,1),round(y,1)] for x,y in allp[::2]],
+      'font':'EMS Allure (Sheldon B. Michaels, SIL Open Font License)'}
+(HERE/'signature.json').write_text(json.dumps(data))
+print('signature.json :', len(data['pts']), 'points')

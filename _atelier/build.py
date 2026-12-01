@@ -50,10 +50,10 @@ def scope_signature(ntabs, label='40 ms / div'):
         x = i * W / ntabs + 18; y = y_at(x)
         l = f'calc({i*100/ntabs:.4f}% + 18px)'; tp = f'{y/H*100:.2f}%'
         marks += f'<span class="tap" style="left:{l};top:{tp}"></span><span class="dot" style="left:{l};top:{tp}"></span>'
-    cx, cy = g['dot']
+    extra = ''.join(f'<path class="tr" d="{e}"/>' for e in g['extra'])
     return (f'<div class="scope sig" aria-label="SigNature, écrit à la main dans la forme d\u2019onde"><div class="axis"></div>'
-            f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet"><path class="tr" d="{g["d"]}"/>'
-            f'<path class="tr" d="{g["bar"]}"/><circle class="pt" cx="{cx}" cy="{cy}" r="2.4"/></svg>{marks}<span class="div">{label}</span></div>')
+            f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet"><path class="tr" d="{g["d"]}"/>{extra}'
+            f'</svg>{marks}<span class="div">{label}</span></div>')
 
 def scope(seed, H=180, label='40 ms / div', taps=(), ntabs=0):
     f = trace_f(seed, H=H)
