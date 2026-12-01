@@ -20,7 +20,7 @@ md = lambda s: markdown.markdown(re.sub(r'([^\n])\n(- |\d+\. |\|)', r'\1\n\n\2',
 mdi = lambda s: re.sub(r'^<p>|</p>$', '', md(str(s)).strip())
 RATE = {'continu': 'en continu', 'donnee': 'à chaque donnée', 'evenement': 'par événement'}
 NAV = [('demarrer', 'Démarrer'), ('scripts', 'Scripts'), ('osc', 'OSC'), ('conventions', 'Conventions'),
-       ('tests', 'Tests'), ('patch', 'Patch')]
+       ('tests', 'Tests'), ('patch', 'Patch'), ('apropos', 'À propos')]
 LIC = (f'Code <a href="{REPO}/blob/main/LICENSE">MIT</a> · textes '
        '<a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>')
 
@@ -52,7 +52,7 @@ def shell(title, depth, here, body):
 <div class="wrap">
 <header class="top"><a href="{r}index.html">SigNature<span class="tilde">~</span></a><nav class="topnav">{nav}</nav></header>
 {body}
-<footer><span>SigNature · geste, MediaPipe, TouchDesigner, Max</span><span>{LIC}</span></footer>
+<footer><span>SigNature · composition gestuelle · Gilbert Nouno</span><span>{LIC}</span></footer>
 </div>
 <script>
 document.querySelectorAll('button.copy').forEach(b=>b.addEventListener('click',()=>{{
@@ -253,14 +253,14 @@ def home(spec):
                                       ('osc', 'Référence OSC', 'Toutes les adresses, par port, valeur par valeur.', 'Les messages'),
                                       ('tests', 'Tests', 'Résultats et réglages retenus.', 'Les décisions')])
     body = (f'<div class="hero"><h1 class="giant" style="font-size:clamp(72px,12vw,168px)">SigNature</h1>'
-            f'<div class="sub"><i></i><p>Le geste, de MediaPipe à Max.</p></div></div>'
+            f'<div class="sub"><i></i><p>Composition gestuelle</p><span style="font-size:14px;color:var(--mut)">Gilbert Nouno · projet de recherche</span></div></div>'
             + scope('signature-home')
-            + f'<section class="s" style="padding-top:56px"><p class="label">La chaîne</p>{chain_svg()}</section>'
+            + f'<section class="s" style="padding-top:56px"><p class="label">La chaîne actuelle (d’autres capteurs ou logiciels peuvent s’y brancher)</p>{chain_svg()}</section>'
             + f'<section class="s" style="padding-top:56px"><h2>Ce que chaque script envoie</h2>'
               f'<p style="color:var(--mut)">Cliquer sur un script pour le détail des valeurs. Le port est celui de la version de travail.</p>'
               f'{overview(spec, 0)}</section>'
             + f'<section class="s" style="padding-top:64px"><div class="cols">{cols}</div></section>')
-    write('index.html', shell('SigNature · le geste, de MediaPipe à Max', 0, '', body))
+    write('index.html', shell('SigNature · composition gestuelle', 0, '', body))
 
 def scripts_index(spec):
     cells = ''
@@ -297,7 +297,7 @@ def osc_index(spec):
 
 def text_page(name):
     src = (ROOT / 'site' / 'pages' / f'{name}.md').read_text()
-    m = re.match(r'# (.+)\n+(.*?)\n(?=## |\Z)', src, re.S)
+    m = re.match(r'# ([^\n]+)\n+(.*?)(?=\n## |\Z)', src, re.S)
     title, lead = m.group(1).strip(), m.group(2).strip()
     rest = src[m.end():]
     body = (f'<div class="ctitle"><h1>{esc(title)}</h1>' + (f'<p class="lead" style="max-width:62ch">{mdi(lead)}</p>' if lead else '') + '</div>'
@@ -313,7 +313,7 @@ def main():
     for s in spec['scripts']:
         script_page(s, spec['ports'], by_slug)
     home(spec); scripts_index(spec); osc_index(spec)
-    for p in ('demarrer', 'conventions', 'tests', 'patch'):
+    for p in ('demarrer', 'conventions', 'tests', 'patch', 'apropos'):
         text_page(p)
     (OUT / '.nojekyll').write_text('')
     print('site construit :', sum(1 for _ in OUT.rglob('*.html')), 'pages dans', OUT)

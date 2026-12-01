@@ -1,0 +1,26 @@
+# À propos
+
+SigNature est un projet de recherche en composition gestuelle de Gilbert Nouno.
+
+## Le projet
+
+Le geste y est à la fois matériau et conduite de la musique : postures du corps, mouvements de la tête, formes et ouverture des mains, frappes, tracés dans l'air. Certains gestes sont **reconnus** (une posture, une figure tracée) et déclenchent un changement ; d'autres sont **suivis en continu** et conduisent le son.
+
+Le principe de composition : la forme repose sur les gestes sûrs (postures, tête, main ouverte ou fermée, flux), l'expression sur les gestes imparfaits (frappe, tracé) ; les transitions sont doublement confirmées, une sortie de secours est toujours prévue, et l'écriture tient compte du retard de la chaîne.
+
+## Les outils
+
+La chaîne actuelle détecte le corps et les mains avec MediaPipe dans TouchDesigner, et envoie ses mesures en OSC à Max, où se font la reconnaissance (FluCoMa, $1) et le son. Elle n'en dépend pas : d'autres capteurs (centrales inertielles R-IoT, piézos) ou d'autres logiciels peuvent s'y brancher, puisque tout passe par des messages OSC documentés ici.
+
+Ce site documente les scripts et les patchs, ce qu'ils mesurent et ce qu'ils envoient, pour pouvoir les reprendre, les faire évoluer et les partager.
+
+## Remerciements et outils tiers
+
+- [MediaPipe](https://ai.google.dev/edge/mediapipe) (Google, licence Apache 2.0).
+- [mediapipe-touchdesigner](https://github.com/torinmb/mediapipe-touchdesigner), plugin de Torin Blankensmith et Dom Scott (licence MIT).
+- [FluCoMa](https://www.flucoma.org) pour l'apprentissage automatique dans Max.
+- TouchDesigner (Derivative) et Max (Cycling '74).
+
+## Licences
+
+Le code (scripts TouchDesigner, patchs et scripts Max) est sous [licence MIT](https://github.com/projet-signature/projet-signature.github.io/blob/main/LICENSE) ; les textes de ce site sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr). Sources : [github.com/projet-signature](https://github.com/projet-signature/projet-signature.github.io).
