@@ -123,6 +123,8 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
   - `site/pages/*.md` : À propos, Œuvres, Événements, Démarrer, Conventions (avec le schéma de la chaîne : `<!-- chaine -->`), Tests, Patch.
   - `site/events.yaml` : événements ; l'accueil affiche « Prochain événement » jusqu'à la date de fin.
   - Signature manuscrite de l’accueil : la vraie signature de Gilbert, vectorisée depuis `_atelier/signature/photo.jpg` (squelette du trait, courbes de Bézier, épaisseur de plume, signal 7 + 9 oscillations) ; voir `_atelier/signature/LISEZMOI.md`.
+  - Logo : la même signature en trait fin, en haut à gauche de chaque page (`logo_svg()` dans `build.py`).
+  - Décisions du 01.12.2026 : signature fixe (l'écriture animée a été essayée puis écartée : « cela fait trop ») ; ondes des autres pages fixes, sans tirage au hasard ; sous-titre « Composition gestuelle » conservé.
 - **Structure du site** : accueil (À propos · Œuvres · Événements · Framework, suspendus à la forme d'onde) ; Framework = carrefour technique (Démarrer, Scripts avec le tableau « Ce que chaque script envoie », OSC, Conventions, Tests, Patch). Version anglaise prévue plus tard.
 - **Travail sur le dossier** : le dossier local `projet-mediapipe-td` est la copie de travail du dépôt. Claude dépose sur GitHub depuis son espace de travail (accès par l'application Claude installée sur l'organisation), puis remet à jour le `.git` du dossier local. Dire « publie » après une modification.
 
