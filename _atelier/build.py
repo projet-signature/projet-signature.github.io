@@ -50,7 +50,7 @@ def scope_signature(ntabs, label='40 ms / div'):
         x = i * W / ntabs + 18; y = y_at(x)
         l = f'calc({i*100/ntabs:.4f}% + 18px)'; tp = f'{y/H*100:.2f}%'
         marks += f'<span class="tap" style="left:{l};top:{tp}"></span><span class="dot" style="left:{l};top:{tp}"></span>'
-    extra = ''.join(f'<path class="tr" d="{e}"/>' for e in g['extra'])
+    extra = ''.join(f'<path class="tr" d="{e}"/>' for e in g.get('extra', [])) + ''.join(f'<circle class="tr" cx="{x}" cy="{y}" r="{r}"/>' for x, y, r in g.get('circles', [])) + ''.join(f'<path class="ink" d="{p}"/>' for p in g.get('ink', []))
     return (f'<div class="scope sig" aria-label="SigNature, écrit à la main dans la forme d\u2019onde"><div class="axis"></div>'
             f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet"><path class="tr" d="{g["d"]}"/>{extra}'
             f'</svg>{marks}<span class="div">{label}</span></div>')

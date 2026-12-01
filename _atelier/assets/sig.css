@@ -304,3 +304,4 @@ details.names pre{white-space:pre-wrap;font-size:12.5px}
 .scope.sig .tr{stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .scope .pt{fill:var(--acc)}
 @media(max-width:620px){.scope.sig .div{display:none}}
+.scope .ink{fill:var(--acc);stroke:none}

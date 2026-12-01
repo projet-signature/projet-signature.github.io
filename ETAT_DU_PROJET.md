@@ -122,13 +122,13 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
   - Les tableaux de réglages sont lus dans le code des scripts (`onSetupParameters`).
   - `site/pages/*.md` : À propos, Œuvres, Événements, Démarrer, Conventions (avec le schéma de la chaîne : `<!-- chaine -->`), Tests, Patch.
   - `site/events.yaml` : événements ; l'accueil affiche « Prochain événement » jusqu'à la date de fin.
-  - Signature manuscrite de l'accueil : `_atelier/signature.py` → `_atelier/signature.json` (police à un trait EMS Allure, `_atelier/polices/`, redressée et lissée). À remplacer par la vraie signature de Gilbert (photo à vectoriser).
+  - Signature manuscrite de l’accueil : la vraie signature de Gilbert, vectorisée depuis `_atelier/signature/photo.jpg` (squelette du trait, courbes de Bézier, épaisseur de plume, signal 7 + 9 oscillations) ; voir `_atelier/signature/LISEZMOI.md`.
 - **Structure du site** : accueil (À propos · Œuvres · Événements · Framework, suspendus à la forme d'onde) ; Framework = carrefour technique (Démarrer, Scripts avec le tableau « Ce que chaque script envoie », OSC, Conventions, Tests, Patch). Version anglaise prévue plus tard.
 - **Travail sur le dossier** : le dossier local `projet-mediapipe-td` est la copie de travail du dépôt. Claude dépose sur GitHub depuis son espace de travail (accès par l'application Claude installée sur l'organisation), puis remet à jour le `.git` du dossier local. Dire « publie » après une modification.
 
 ## 9. À reprendre (au 01.12.2026)
 
-1. **Signature** : vectoriser la photo de la signature de Gilbert (trait foncé sur blanc, un seul geste) et la faire écrire par la forme d'onde de l'accueil.
+1. **Signature** : faite le 01.12.2026 (photo vectorisée) ; retouches possibles plus tard.
 2. **Patchs Max** : rassembler et mettre au propre (reconnaissance de posture FluCoMa, réceptions des ports 10004 / 10101 / 10301, from_TD_OscOut1 et OscOut3), les verser dans `max/`, et documenter côté site (reçoit / traite / renvoie) ; interaction avec TouchDesigner (retour `/text`, validation de posture par `/body/still`).
 3. **Script 12** (body_still) à installer et tester dans la version de travail (calibrer le repos, régler maintien et seuils).
 4. **Version de travail** : CHOP Execute pour `script_body3d_features`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), « Only Changed » sur `script_envoie_vers_oscout3`, Font Alpha de `text5` reliée à `still` par un Trigger.
