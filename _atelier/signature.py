@@ -32,11 +32,12 @@ def subpaths(d):
         if cmd=='M': cur=list(ps); out.append(cur)
         else: cur.extend(ps)
     return out
+SLANT=0.30   # pente d'EMS Allure (environ 17°) ; 0 = police telle quelle
 main=[];extra=[];x=0
 for ch in 'SigNature':
     d,adv=G[ch]
     for k,sp in enumerate(subpaths(d)):
-        sp=[(px+x,py) for px,py in sp]
+        sp=[(px+x+SLANT*py,py) for px,py in sp]   # py = -hauteur : on ramène les hauts de lettres vers la gauche
         L=sum(math.dist(sp[i],sp[i+1]) for i in range(len(sp)-1))
         (extra if (k>0 and L<260) else main).append(sp)
     x+=adv
@@ -56,7 +57,27 @@ def chaikin(P,it=2):
             Q+= [(0.75*p[0]+0.25*q[0],0.75*p[1]+0.25*q[1]),(0.25*p[0]+0.75*q[0],0.25*p[1]+0.75*q[1])]
         Q.append(P[-1]); P=Q
     return P
-pts=chaikin(pts,3); extra=[chaikin(e,2) for e in extra]
+def resample(P,step=6.0):
+    out=[P[0]];acc=0.0
+    for i in range(len(P)-1):
+        a,b=P[i],P[i+1];L=math.dist(a,b)
+        if L==0: continue
+        t=(step-acc)/L
+        while t<=1:
+            out.append((a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)); t+=step/L
+        acc=(acc+L)%step
+    out.append(P[-1]); return out
+def gauss(P,sigma=3.0,keep=True):
+    r=int(sigma*3); w=[math.exp(-(k*k)/(2*sigma*sigma)) for k in range(-r,r+1)]
+    out=[]
+    for i in range(len(P)):
+        sx=sy=sw=0.0
+        for k in range(-r,r+1):
+            j=min(max(i+k,0),len(P)-1); sx+=P[j][0]*w[k+r]; sy+=P[j][1]*w[k+r]; sw+=w[k+r]
+        out.append((sx/sw,sy/sw))
+    if keep: out[0]=P[0]; out[-1]=P[-1]
+    return out
+pts=gauss(gauss(resample(pts),3.2),2.0); extra=[gauss(resample(e),2.0) for e in extra]
 xs=[p[0] for p in pts]; ys=[p[1] for p in pts]
 minx,maxx,miny,maxy=min(xs),max(xs),min(ys),max(ys)
 sc=150/(maxy-miny); tw=(maxx-minx)*sc
