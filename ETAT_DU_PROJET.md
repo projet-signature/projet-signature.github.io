@@ -1,4 +1,4 @@
-# SigNature · MediaPipe · TouchDesigner · Max — état au 02.12.2026
+# SigNature · MediaPipe · TouchDesigner · Max — état au 03.12.2026
 
 Détection du corps, de la tête et des mains avec MediaPipe dans TouchDesigner, envoi en OSC vers Max/MSP, pour des pièces de musique étendue (geste, reconnaissance de postures et de tracés, frappes, capteurs virtuels).
 
@@ -26,6 +26,7 @@ Ce document résume les conventions, les scripts, les réglages trouvés par les
 - **Repère du tronc 3D** (body3d_feat) : X vers la gauche de la personne, Y vers le haut le long du buste, Z vers l'avant ; gauche/droite anatomiques.
 - **Mains** : MediaPipe range les mains dans un ordre qui change ; on trie par `handedness`. h1 = main gauche, h2 = main droite. Vérifier une fois avec la main droite seule ; sinon cocher « Inverser gauche/droite ».
 - **Miroir** : ne plus le changer une fois des modèles enregistrés (postures, tracés), car il inverse le sens des gestes.
+- **En-tête des scripts (depuis le 02.12.2026)** : chaque script (Python de TD, JS de Max) commence par « Version du JJ.MM.AAAA HH:MM » suivi d'un **historique** daté, une ligne par changement (ce qui change, et s'il faut refaire Setup Parameters). Les JS de Max affichent aussi leur numéro de version dans la fenêtre Max à chaque rechargement (`vimu_voice.js` : message `version`, `dump`).
 - **Ordre des 33 points de la pose** : fixé par MediaPipe (0 nez … 11/12 épaules, 13/14 coudes, 15/16 poignets, 23/24 hanches …). Mains : 0 poignet, puis 4 points par doigt (pouce 1-4 … auriculaire 17-20).
 
 ## 3. Scripts TouchDesigner (dossier `touchdesigner/`)
@@ -44,15 +45,18 @@ Chaque fichier se colle dans le DAT de callbacks d'un Script CHOP (ou DAT), puis
 | 07_hands_open.py | script_hands_status_with_pinky_dist | ouverture des mains (angles 3D), fermée/ouverte avec hystérésis, distance des auriculaires | via `script_envoie_vers_oscout3` : `/left_open` `/left_closed` … `/pinky_dist` (port 10004) |
 | 08_hands_points_feat.py | script_hands_points_and_features | points des deux mains (132) + 35 features de forme par main (70) | `/hands` (132), `/hands/feat` (70) |
 | 09_baguette_stroke.py | baguette_stroke | frappes de poignet : intensité, type de coup, prise, rejet des rotations, déclenchement anticipé | `/stroke`, `/stroke/type`, `/percu` |
-| 10_draw_stroke.py | script_draw_stroke | tracés pour l'unistroke : poing fermé = début, main ouverte = fin | `/draw/start`, `/draw/point`, `/draw/stroke`, `/draw/cancel` |
+| 10_draw_stroke.py | script_draw_stroke | tracés pour l'unistroke : poing fermé = début, main ouverte = fin (seuil ou écart d'ouverture) ; relais par le poignet de la pose quand la main est perdue ; main verrouillée pendant le tracé ; durée max ; raison des annulations dans le Textport | `/draw/start`, `/draw/point`, `/draw/stroke`, `/draw/cancel côté raison` |
 | 11_virtual_imu.py | script_virtual_imu | 4 capteurs virtuels (paume et index, deux mains) : vitesse, accélération, gyroscope, enveloppe et indice de rotation | `/<ID>/raw` (R-IoT BITalino, 22), `/vimu/<capteur>`, `/vimu/hit` |
 | 12_body_still.py | (nouveau) | mouvement du corps (vitesse sur une fenêtre de 150 ms) et arrêts, même brefs (hystérésis, maintien 100 ms, validation ~0,3 s après l'arrêt) ; bouton « Calibrer le repos » ; valide la posture reconnue dans Max | `/body/motion` motion still (continu), `/body/still` state motion durée |
+| 14_unistroke.py | script_unistroke | reconnaissance $1 des tracés dans TD (même calcul que unistroke.js) ; modèles dans `gestes/unistroke_<pièce>.json` à côté du `.toe` (pièce : OpenWork) ; mode d'apprentissage Non / À valider (file d'attente, Accepter / Refuser) / Tout apprendre ; import Max ou autre pièce (fusion ou remplacement) ; export FluCoMa | `/unistroke/result` côté nom score écart meilleur, `/top`, `/vector`, `/learned`, `/models`, `/queue` |
 | (pas encore dans le dépôt) | script_detecte_farppe_main_droite / script_detecte_frappe_main_gauche | frappes v1 du bras : rebroussement de la vitesse du poignet, frappes vers l'extérieur (référence : nez), 11 descripteurs ; à reprendre en `13_arm_strike` | `/hit1` (droite), `/hit7` (gauche), port 10004 |
 | outils/mp_rate.py | script2 | cadence réelle de MediaPipe | — |
 | outils/hands_table.py | script1 (Script DAT) | hand_results en tableau | — |
 | outils/json_table.py | script2_generic_view_of_a_json (Script DAT) | n'importe quel JSON en tableau, avec filtre | — |
 | outils/print_helpers.py | (Execute DATs) | impressions périodiques dans le Textport | — |
 | outils/export_patch.py | (Text DAT, Run Script) | exporte la structure du patch (`_export/patch_export.json`, `patch_plan.txt`) pour analyse | — |
+| outils/nettoyer.py | (Text DAT, Run Script) | nettoie le patch d'après une liste de ce qu'on garde (167 opérateurs pour la version de travail du 02.12) ; le reste va dans `archives` (désactivé, copie `.tox`) ; simulation et contrôle des dépendances d'abord | — |
+| outils/vue_unistroke.py | (Text DAT, Run Script) | construit ou complète la vue de unistroke : trait dans `comp2` (avant le miroir `flip1`), texte dans `comp7` ; couleurs : blanc dessin, vert reconnu, orange inconnu, rouge annulé, bleu appris, violet en attente | — |
 | outils/archiver.py, archiver_terminer.py | (Text DAT, Run Script) | range des blocs d'opérateurs dans un COMP `archives` désactivé (simulation d'abord) | — |
 
 Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui imprime l'ordre exact des valeurs.
@@ -62,6 +66,7 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 - **/head** : yaw pitch roll (float), yaw_state pitch_state roll_state (−1/0/1), ok, calibrated. Recalibrer en début de session. Yaw ≈ ±0.3 à 0.5 vers 45°, ±0.7 à 0.9 de profil.
 - **/body/feat** : pour un classifieur, utiliser les 22 valeurs x, y et angles, **sans les visibilités**.
 - **/hands/feat** : forme seule = les 28 premières valeurs de chaque main ; avec orientation = les 34 ; `valid` n'est pas une feature.
+- **/draw/cancel** : `côté raison` (perte, court, petit, long). **/unistroke/result** : `côté nom score écart meilleur` (nom = unknown, ambiguous ou none quand le geste n'est pas retenu).
 - **/stroke** : `side(0 g, 1 d) vel_norm vel_deg pre_amp grip`. **/stroke/type** : `side type(0 full, 1 down, 2 tap, 3 up) pre_amp post_amp`, environ 120 ms après la frappe.
 - **virtual_imu, format R-IoT** : 0-2 acc (g, gravité incluse, repère de la main), 3-5 gyro (°/s ÷ 1000), 6-8 mag fictif, 9 temp, 10 bouton 1 = main fermée, 11 bouton 2 = déclenchement, 12 analog 1 = enveloppe de rotation, 13 analog 2 = indice de rotation (0 translation, 1 rotation), 14-17 quaternion, 18-21 angles. ID par défaut : 11 12 21 22 (l_paume l_index r_paume r_index).
 - **Retrouver les points d'une main en 21 échantillons** : Select `h1:*:x h1:*:y h1:*:z` → Shuffle « Sequence Every N Channels » N = 21 → Rename `* → x y z`.
@@ -76,7 +81,10 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 - Ancien mécanisme (archivé dans `relative_wrists_pos`, ne cuisait plus) : immobilité en dB par image → `/pose_delta` (28 valeurs) → Max → `/text` → `text5`, fondu par un Trigger CHOP (release 2 s) sur la Font Alpha.
 - **td-params/** (interface des paramètres, voir `max/td-params/LISEZMOI.md`) : `sig_tdparams.maxpat` + `sig_tdparams.js` (`[v8ui]`), avec le pont `00_bridge.py`. Construit automatiquement l'interface de tous les scripts exposés (liste des scripts, pages en onglets, barres de LED, valeurs en 7 segments alignées sur la virgule, textes en matrice de points, thèmes ambre / vert / cyan, luminosité, glow 0 à 7). Réglages dans les deux sens sans écho ; messages à la spat5 (`/head_ypr/yawon 0.4`, `get`, `ramp`, `default`, `lock`…) par `[s to_sig_interface]` ; verrous ; coupure de l'envoi OSC d'un script ; presets de page, de script ou globaux dans `presets/sig_presets_<pièce>.json` (enregistrés aussitôt), numéros facultatifs à une décimale (`/preset/recall 21.5`, `/preset/next`), annulation du dernier rappel, contrôle après rappel (`/td/check`) ; mode concert (réglages bloqués à la souris, numéro + Entrée, Espace / flèches). Versions du 01.12.2026 : interface 0.3.7, pont 0.1.7, patch 05.
   - Alias des scripts : `pose_img`, `body_feat_local`, `body3d`, `head_ypr`, `hands_status`, `hands_feat`, `baguette_stroke`, `draw_stroke`, `vimu`, `frappesv1_d`, `frappesv1_g`, `body_still`, et `mediapipe` (6 seuils de confiance). `pose_img`, `hands_status` et les frappes v1 n'ont pas encore de paramètres dans la version de travail (code plus ancien que le dépôt).
-- **vimu-sampler/** (3 fichiers dans le même dossier, ouvrir `vimu-sampler.maxpat`) : glisser un dossier de sons ; chaque main joue un son avec la rotation, modes 1 main-bouton, 2 archet, 3 déclenchement. Brancher son `[udpreceive]` sur `[route /vimu/l_palm /vimu/r_palm]`.
+- **vimu-sampler/** (3 fichiers dans le même dossier, ouvrir `vimu-sampler.maxpat`, version de Gilbert du 24.11 versée le 03.12) : glisser un dossier de sons ; chaque main joue un son avec la rotation, modes 1 main-bouton, 2 archet, 3 déclenchement. Entrée : `[route /vimu/l_palm /vimu/r_palm]` ou `[r vimu_l_palm]` / `[r vimu_r_palm]` (envoyés par le patch de réception OSC), un `live.gain~` par main (−12 dB au chargement), moniteurs des 22 valeurs.
+  - **vimu_voice.js 0.4** (03.12.2026) : `porte` vaut aussi pour le mode 1 (main qui joue : 2 = ouverte, le poing coupe) ; `relance` aussi en mode 1 (début du son à chaque prise) ; `vmin` / `vmax` (bornes de vitesse) ; `courbe oct|lin` + `rotmax` (vitesse régulière en hauteur de dead à dead + rotmax) ; `inertie <ms>` (lissage en hauteur) ; `arret volume|vitesse` (arrêt sans transposition) ; `hyst` (le son démarre au-dessus de dead, s'arrête sous dead × hyst) ; messages `version` et `dump`.
+  - Indices utiles de `/vimu/<capteur>` (à partir de 0) : 14 rotation (°/s), 15 enveloppe, 17 ouverture, 18 fermée, 21 valide ; toutes les valeurs arrivent en float.
+  - Le mode 1 lit la rotation brute (réglages Max : dead, hyst, courbe, rotmax, vmin, vmax, inertie ; TD : Lissage du gyroscope, Rotation gardée en geste rapide) ; les modes 2 et 3 lisent l'enveloppe (TD : Bruit de rotation au repos, Rotation pour enveloppe = 1, montée, descente ; Max : onset, seuil).
 
 ## 5. Résultats des tests et décisions
 
@@ -97,6 +105,20 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 - Pour 20 à 30 gestes : gestes très distincts, sous-ensembles de 4 à 8 actifs par section, ou combinaisons tracé d'une main × posture de l'autre ; ~10 tracés réels par geste + variantes ; MLP `64 32` ; mesurer une matrice de confusion tôt.
 - Postures du corps (MLP) : standardiser (`fluid.robustscale~` ou `fluid.standardize~`) et retirer les visibilités du dataset.
 - `npoints` : 32, ou 48 à 64 pour des figures complexes ; plus n'apporte rien à 25 Hz.
+
+### Tracés dans l'air et reconnaissance dans TD (02.12.2026)
+- **MediaPipe perd souvent la main fermée** (poing vu de face ou de dessus, flou du mouvement : plus de paume visible, le suivi lâche et la détection de paume échoue). Sur un premier test, 46 % des tracés étaient annulés pour perte de la main.
+- **Relais par le poignet de la pose** : la pose suit le poignet en continu. Pertes : 51 → 28 → **0** ; les trois quarts des tracés acceptés ont des points venus de la pose. Un tracé que seule la pose porte jusqu'au bout est annulé (c'est presque toujours une main sortie du suivi).
+- **Erreurs d'étiquette gauche/droite** (surtout poing fermé) : des traits sautaient d'une main à l'autre ; corrigé par le verrouillage sur le poignet de la pose et le garde-fou des sauts (0,15 de la largeur).
+- **Main ouverte vue par la tranche** : l'ouverture mesurée reste basse (doigts superposés) ; fin du tracé aussi par écart d'ouverture (0,3 au-dessus du poing).
+- Réglages retenus en test : main qui dessine Droite (Les deux crée des tracés involontaires de la main au repos), score min 0,3, tolérance de perte 800 ms, longueur min 0,2, durée max 5 s. Reconnaissance : score minimal à baisser vers 0,75 (la caméra donne des tracés moins réguliers que la souris).
+- **Validation pendant une vidéo de test** : mode À valider (file d'attente) ; on trie les tracés à son rythme sans arrêter la vidéo.
+
+### vimu-sampler, mode 1 (02.12.2026)
+- La vitesse de lecture linéaire (rotation ÷ ref) était difficile à contrôler (l'octave grave deux fois plus sensible) : courbe en octaves, bornes, inertie.
+- Les transpositions à vitesse fixe venaient des passages sous dead (glissé vers 0), des inversions de sens et du lâcher : arrêt par le volume, hystérésis, « toujours lire en avant ».
+- La rotation, et non la translation, déclenche dans les trois modes ; `/vimu/hit` (frappe par translation) n'est pas utilisé par le patch.
+- Deux définitions de « main fermée » coexistent (script vimu sans lissage, script 07 lissé) : ajouter le lissage de l'ouverture au script vimu.
 
 ### Pont TD ↔ Max et interface des paramètres (01.12.2026)
 - **UDP saturé** si on envoie ~160 messages d'un coup (surtout avec la vidéo) : le pont envoie le schéma par paquets de 12 messages par image ; Max envoie au plus 16 messages par tour de 33 ms ; au rappel d'un preset, seules les valeurs qui changent partent.
@@ -121,9 +143,9 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 - **Patchs Max** : rassembler, mettre au propre et verser dans le dépôt (reconnaissance de posture FluCoMa, réception des ports 10004, 10101, 10301) ; la documentation doit lister les traitements faits dans Max.
 
 1. **Relations entre les deux mains** (pour Sine) : distance normalisée, rencontre avec hystérésis, mouvement parallèle ou contraire, synchronie, vitesse relative ; + petit patch Max de deux sinus qui battent.
-2. **vimu-sampler** : mode archet à revoir (variantes A : le son n'avance que pendant le geste ; B : vitesse de rotation = vitesse de lecture ; C : sans boucle) ; contrôle de la vitesse (courbe en octaves avec min/max, inertie « volant », position pilotée par l'angle, `@timestretch` de groove~).
+2. **vimu-sampler** : mode 1 fait le 02.12 (courbe en octaves, bornes, inertie, arrêt par le volume, main ouverte qui joue). Reste : mode archet (variantes A : le son n'avance que pendant le geste ; B : vitesse de rotation = vitesse de lecture ; C : sans boucle), hauteur pilotée par l'angle de la main (plus stable que la vitesse de rotation), `@timestretch` de groove~, réarmement et intervalle du mode 3 réglables, déclenchement par frappe (`/vimu/hit`) en option du mode 3, lissage de l'ouverture dans 11_virtual_imu.
 3. **virtual_imu** : vérifier avec de vraies données (bruit au repos, sens des axes, 1 g au repos, fausses rotations en geste rapide).
-4. **Mode test** dans unistroke.js : matrice de confusion automatique.
+4. **Mode test** de la reconnaissance (maintenant dans 14_unistroke) : matrice de confusion automatique.
 5. **Gestes à écrire** : quantité de mouvement, contraction du corps (immobilité : script 12, à tester).
 6. **body3d_feat** : vérifier les signes (bras sur le côté, devant), comparer au modèle 2D dans le classifieur ; un `valid` par bras.
 
@@ -142,11 +164,17 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
   - Logo : la même signature en trait fin, en haut à gauche de chaque page (`logo_svg()` dans `build.py`).
   - Décisions du 01.12.2026 : signature fixe (l'écriture animée a été essayée puis écartée : « cela fait trop ») ; ondes des autres pages fixes, sans tirage au hasard ; sous-titre « Composition gestuelle » conservé.
 - **Structure du site** : accueil (À propos · Œuvres · Événements · Framework, suspendus à la forme d'onde) ; Framework = carrefour technique (Démarrer, Scripts avec le tableau « Ce que chaque script envoie », OSC, Interface → ses sous-pages et la Référence, Conventions, Tests, Patch). Deux publics : le musicien (Interface) et le développeur (Référence, OSC, Scripts). Version anglaise prévue plus tard.
-- **Travail sur le dossier** : le dossier local `projet-mediapipe-td` est la copie de travail du dépôt. Claude dépose sur GitHub depuis son espace de travail (accès par l'application Claude installée sur l'organisation), puis remet à jour le `.git` du dossier local. Dire « publie » après une modification.
+- **Travail sur le dossier** : le dossier local `projet-mediapipe-td` est la copie de travail du dépôt. Claude dépose sur GitHub depuis son espace de travail (accès par l'application Claude installée sur l'organisation), puis remet à jour le `.git` du dossier local (`git fetch origin main:refs/remotes/origin/main` puis `git reset` sur ce commit ; git doit pouvoir effacer ses fichiers `.lock` : Claude demande une fois par conversation l'autorisation de supprimer dans le dossier). Dire « publie » après une modification. Le site se vérifie avant publication : `python3 _atelier/build.py . /tmp/site` (avertissements affichés) et contrôle des liens internes.
 
-## 9. À reprendre (au 02.12.2026)
+## 9. À reprendre (au 03.12.2026)
 
-1. **Interface des paramètres (td-params)** : faite le 01.12.2026. Suites possibles : page moniteur (sorties des scripts en LED, envoyées par le pont à cadence réduite), apprentissage MIDI pour l'OXI (16 encodeurs), bypass commandé depuis Max, comparaison A/B, page « Interface » du site.
+0. **Séance du 02.12 (soir) au 03.12.2026** :
+   - **Nettoyage du patch** : `outils/nettoyer.py` prêt (167 gardés, 92 rangés, d'après l'export de « Signature Motion Tracking 2026-nov-30 work.7.toe »), pas encore lancé. Décisions : on garde l'affichage `comp7`, on range les petites vues de contrôle, on garde les outils au premier niveau et la fausse caméra (`ndiout1` + `moviefilein1`, éteintes), on supprime `only_changed_oscout3`. Proposé, en attente de réponses : modes `travail` / `minimal` (concert) / `distribution`, vue de contrôle légère en minimal, archives nommées par mode, création automatique des CHOP Execute manquants (scripts qui ne cuisent que si comp7 les regarde : frappes v1, body_feat_local, body3d).
+   - **Tracés** : 10_draw_stroke revu (relais pose, verrouillage, écart d'ouverture, durée max, raisons), 14_unistroke et la vue installés et testés dans la version de travail ; la reconnaissance fonctionne. Suites : geste « index tendu » au choix (mieux suivi que le poing), alias `unistroke` dans `bridge_alias` pour l'interface Max (boutons Accepter / Refuser depuis Max), enregistrer les gestes d'OpenWork (5 à 10 exemples par geste), régler le score minimal, matrice de confusion.
+   - **Site** : ajouter dans `site/params.yaml` et `site/guide.yaml` les nouveaux paramètres de draw_stroke (openrel, maxdur, verbose, posefallback, relaymax, posevis, locklabel, maxjump) et ceux de unistroke (le générateur le signale) ; pages Max de vimu-sampler.
+   - `max/td-params/presets/sig_presets_defaut.json` modifié dans le dossier local, non publié (presets de jeu).
+
+1. **Interface des paramètres (td-params)** : faite le 01.12.2026. Suites possibles : page moniteur (sorties des scripts en LED, envoyées par le pont à cadence réduite), apprentissage MIDI pour l'OXI (16 encodeurs), bypass commandé depuis Max, comparaison A/B. Page « Interface » du site : faite le 02.12.2026 (voir 9 et 10).
 2. **Scripts sans paramètres dans la version de travail** : remplacer `script_pose_en_coord_image` et `script_hands_status_with_pinky_dist` par les versions du dépôt (01, 07) ; reporter dans le code les valeurs de référence (preset « reference ») et `oscout2` comme OSC Out par défaut, pour qu'un Setup Parameters ne casse rien.
 3. **Vérifier la cadence** de la caméra et de MediaPipe (doute sur le fps réel).
 4. **Patchs Max** : rassembler et mettre au propre (reconnaissance de posture FluCoMa, réceptions des ports 10004 / 10101 / 10301, from_TD_OscOut1 et OscOut3), les verser dans `max/`, et documenter côté site (reçoit / traite / renvoie) ; interaction avec TouchDesigner (retour `/text`, validation de posture par `/body/still`).
@@ -154,7 +182,16 @@ Chaque script qui envoie de l'OSC a un bouton **Afficher les noms OSC** qui impr
 6. **Version de travail** : CHOP Execute pour `script_body3d_features`, seuils de détection des mains de MediaPipe (0,1 → 0,3 à 0,5), « Only Changed » sur `script_envoie_vers_oscout3`, Font Alpha de `text5` reliée à `still` par un Trigger.
 7. **Frappes du bras v1** → script `13_arm_strike` aux conventions du dépôt (une version pour les deux mains, réglages dans le panneau, adresses parlantes).
 8. **Script de distribution** : fabriquer la version à distribuer à partir d'une liste de ce qu'on garde (vérification des dépendances, scripts identiques au dépôt, chemins personnels retirés), publiée en « release » GitHub.
-9. Site : page **Interface** publiée le 02.12.2026, en deux niveaux. **Interface** (`/interface/`, `site/pages/interface.md`) : pour le musicien (en deux minutes, l'écran, gestes de base, presets, concert, un message Max, si rien ne s'affiche), avec ses sous-pages accrochées à la forme d'onde : une par script (`/interface/<alias>/`, textes dans `site/guide.yaml` : à quoi ça sert, avant de jouer, réglages importants, pour aller plus loin, « si ça ne réagit pas comme prévu », un message Max), puis **Référence** en dernier (`/interface/reference/`, `site/pages/interface_reference.md` : pont, installation, protocole OSC, dépannage ; une page par alias `/interface/reference/<alias>/`, générée depuis le code + `site/params.yaml`, avec un extrait Max à copier). Framework garde 7 onglets. `build.py` signale les paramètres sans explication (params.yaml) et ceux absents du guide (guide.yaml). Restent : relire les « à confirmer », essayer l'extrait Max (JSON) dans Max 9, capture annotée (numéros sur l'écran), pages côté Max, version anglaise.
+9. Site : page **Interface** publiée le 02.12.2026, en deux niveaux. **Interface** (`/interface/`, `site/pages/interface.md`) : pour le musicien (en deux minutes, l'écran, gestes de base, presets, concert, un message Max, si rien ne s'affiche), avec ses sous-pages accrochées à la forme d'onde : une par script (`/interface/<alias>/`, textes dans `site/guide.yaml` : à quoi ça sert, avant de jouer, réglages importants, pour aller plus loin, « si ça ne réagit pas comme prévu », un message Max), puis **Référence** en dernier (`/interface/reference/`, `site/pages/interface_reference.md` : pont, installation, protocole OSC, dépannage ; une page par alias `/interface/reference/<alias>/`, générée depuis le code + `site/params.yaml`, avec un extrait Max à copier). Framework garde 7 onglets. Navigation : fil d'Ariane cliquable (Framework › Interface › Référence) et, en haut de chaque sous-page, une rangée de boutons vers les pages sœurs (page courante encadrée) ; pas de lien vers les fichiers .py côté musicien. `build.py` signale les paramètres sans explication (params.yaml) et ceux absents du guide (guide.yaml).
+10. **Site, suite (à reprendre dans la conversation du site)** :
+   - relire les explications marquées « à confirmer » dans la référence (lissages calculés à chaque image de TD dans head et body_feat, gain des yeux, prises allemande / américaine / française, beta de baguette_stroke, seuils de bruit du vimu) et les textes du guide ;
+   - essayer l'extrait Max (JSON de patch) des pages de la référence en le collant dans Max 9 ; s'il n'est pas accepté, passer au format « copy compressed » ;
+   - capture annotée de l'interface (numéros sur l'écran) pour « En deux minutes » ;
+   - pages côté Max : verser les patchs mis au propre (travail en cours dans une autre conversation) et faire une fiche « reçoit / traite / renvoie » par patch, téléchargeable, avec le même principe à deux niveaux (musicien / référence) ;
+   - quand 01 et 07 auront leurs paramètres dans le panneau : retirer la note « provisoire » et ajouter leurs textes dans guide.yaml (le générateur le signalera) ;
+   - recherche dans le site, version anglaise.
+
+**Principes du site retenus le 02.12.2026** : deux publics. Le musicien (même utilisateur de synthé, sans envie de développer) trouve une seule page Interface, directe, orientée vers l'effet de chaque réglage et le dépannage par symptômes, avec au plus un message Max ; le développeur trouve la Référence, en dernière sous-page, et les rubriques Scripts et OSC. On doit toujours pouvoir naviguer (remonter, passer à une page sœur, sauter de la page du musicien à la référence du même script) sans perdre de vue où l'on cherche l'information.
 
 ## 10. Reprendre le travail dans une nouvelle conversation
 

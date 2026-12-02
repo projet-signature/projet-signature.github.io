@@ -304,9 +304,9 @@ scripts:
     patch: script_draw_stroke
     group: gestes
     title: Tracés pour l'unistroke
-    summary: "Un tracé dans l'air pour la reconnaissance $1 dans Max : poing fermé = début, main ouverte = fin."
-    inputs: DAT hand_results (et pose_results pour le repère du corps).
-    chop: "l_* et r_* : x y open closed drawing npts valid."
+    summary: "Un tracé dans l'air pour la reconnaissance $1 (14_unistroke dans TD, ou unistroke.js dans Max) : poing fermé = début, main ouverte = fin."
+    inputs: DAT hand_results et pose_results (repère du corps, relais par le poignet de la pose).
+    chop: "l_* et r_* : x y open closed drawing npts valid relay ; strokes, cancels (compteurs)."
     osc:
       - addr: /draw/start
         dat: oscout2
@@ -332,12 +332,80 @@ scripts:
       - addr: /draw/cancel
         dat: oscout2
         rate: evenement
-        n: 1
+        n: 2
         values:
-          - [1, côté, "tracé trop court ou main perdue"]
+          - [1, côté, "0 / 1"]
+          - [1, raison, "perte (main perdue), court, petit, long (au-delà de la durée max)"]
     notes:
       - "Ne plus changer le miroir une fois les modèles enregistrés : le sens du tracé compte."
+      - "Main perdue pendant un tracé (fréquent poing fermé) : le poignet de la pose prend le relais, décalé pour rester sur la paume ; le tracé finit au retour de la main ouverte, ou il est annulé au bout de la durée max du relais."
+      - "Pendant le tracé, la main est verrouillée sur le poignet de la pose choisi au début : une erreur d'étiquette gauche/droite de MediaPipe ou un saut trop grand est ignoré."
+      - "Fin du tracé aussi quand l'ouverture remonte d'un écart par rapport au poing (main ouverte vue par la tranche)."
+      - "Le Textport (Journal des tracés) donne la raison de chaque annulation, la durée, le nombre de points et ceux venus de la pose."
     max: "unistroke.js : [route /draw/start /draw/point /draw/stroke /draw/cancel] → mbegin / mpoint / mstroke / erase."
+
+  - id: "14"
+    slug: 14-unistroke
+    file: touchdesigner/14_unistroke.py
+    patch: script_unistroke
+    group: gestes
+    title: Reconnaissance des tracés (unistroke dans TD)
+    summary: "Reconnaissance $1 des tracés de draw_stroke dans TouchDesigner, même calcul que unistroke.js ; modèles dans un fichier JSON par pièce, apprentissage avec validation (file d'attente)."
+    inputs: "Le Script CHOP de draw_stroke (sa mémoire : dernier tracé, annulations, tracé en cours)."
+    chop: "tx ty (trait en cours ou dernier tracé, coordonnées image), qx qy (tracé en attente), state score margin models labelid qn."
+    osc:
+      - addr: /unistroke/result
+        dat: oscout2
+        rate: evenement
+        n: 5
+        values:
+          - [1, côté, "0 = gauche, 1 = droite"]
+          - [1, nom, "geste reconnu, ou unknown (score trop faible), ambiguous (écart trop faible), none (aucun modèle)"]
+          - [1, score, "0 à 1 (pas une probabilité ; un bon tracé donne souvent 0,8 à 0,95)"]
+          - [1, écart, "score du 1er − score du 2e"]
+          - [1, meilleur, "geste le plus proche, même rejeté"]
+      - addr: /unistroke/top
+        dat: oscout2
+        rate: evenement
+        n: 7
+        values:
+          - [1, côté, "0 / 1"]
+          - [6, nom1 score1 nom2 score2 nom3 score3, "les trois gestes les plus proches"]
+      - addr: /unistroke/vector
+        dat: oscout2
+        rate: evenement
+        n: "1 + 2N"
+        values:
+          - [1, côté, "0 / 1"]
+          - ["2N", x1 y1 …, "vecteur normalisé (si activé), pour un classifieur FluCoMa"]
+      - addr: /unistroke/learned
+        dat: oscout2
+        rate: evenement
+        n: 2
+        values:
+          - [1, nom, "geste appris"]
+          - [1, nombre, "exemples de ce geste"]
+      - addr: /unistroke/models
+        dat: oscout2
+        rate: evenement
+        n: 2
+        values:
+          - [1, modèles, "nombre de modèles"]
+          - [1, classes, "nombre de gestes différents"]
+      - addr: /unistroke/queue
+        dat: oscout2
+        rate: evenement
+        n: 3
+        values:
+          - [1, taille, "tracés en attente de validation"]
+          - [1, meilleur, "geste le plus proche du plus ancien en attente"]
+          - [1, score, "son score"]
+    notes:
+      - "Modèles : gestes/unistroke_<pièce>.json à côté du .toe, enregistré à chaque changement (points bruts : N et la rotation peuvent changer ensuite)."
+      - "Mode À valider : chaque tracé accepté entre dans une file ; Accepter l'apprend sous le nom en cours, Refuser le jette. La vidéo peut continuer."
+      - "Import d'un fichier de Max (unistroke.js savedict puis [dict] write) ou d'une autre pièce, en fusion ou en remplacement."
+      - "Affichage : outils/vue_unistroke.py construit la vue dans comp2 (trait) et comp7 (texte)."
+    max: "[route /unistroke/result] → [unpack 0 s 0. 0. s] ; les boutons passent par le pont (/td/pulse unistroke accept, refuse)."
 
   - id: "11"
     slug: 11-virtual-imu
@@ -460,6 +528,28 @@ scripts:
     summary: Exporte la structure du patch (opérateurs, paramètres modifiés, connexions, textes) dans _export/, pour l'analyser.
     inputs: Le réseau /project1.
     chop: "Fichiers patch_export.json et patch_plan.txt."
+    osc: []
+
+  - id: nettoyer
+    slug: outil-nettoyer
+    file: touchdesigner/outils/nettoyer.py
+    patch: (Text DAT, Run Script)
+    group: outils
+    title: Nettoyer le patch
+    summary: "Garde la liste des opérateurs utiles et range tout le reste dans un COMP archives désactivé (copie en .tox), après une simulation et une vérification des dépendances."
+    inputs: Liste GARDER dans le script (par blocs).
+    chop: "COMP archives (à supprimer ensuite si on le souhaite), archives_nettoyage_<date>.tox."
+    osc: []
+
+  - id: vue-unistroke
+    slug: outil-vue-unistroke
+    file: touchdesigner/outils/vue_unistroke.py
+    patch: (Text DAT, Run Script)
+    group: outils
+    title: Vue des tracés
+    summary: "Construit (ou complète) l'affichage de 14_unistroke dans l'image : trait en cours et dernier tracé en couleur, tracé en attente en violet, texte du résultat."
+    inputs: script_unistroke, comp2, comp7.
+    chop: "Base COMP vue_unistroke (out_trait -> comp2, out_texte -> comp7), chopexec_unistroke."
     osc: []
 
   - id: archiver
