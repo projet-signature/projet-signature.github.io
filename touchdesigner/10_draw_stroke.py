@@ -2,8 +2,12 @@
 # Type : Script CHOP — coller dans son DAT de callbacks, puis Setup Parameters.
 # Entrées : hand_results (et pose_results pour le repère du corps).
 # Tracé pour la reconnaissance unistroke (Max, unistroke.js) :
-#   poing fermé = début du tracé, main rouverte = fin (au-dessus du seuil, ou ouverture remontée d'un écart
-#   par rapport au poing du tracé : main ouverte vue par la tranche) ; point suivi = centre de la paume ;
+#   geste de dessin au choix (page Main) :
+#     Poing fermé : la main se ferme = début, se rouvre = fin (seuil, ou ouverture remontée d'un écart) ;
+#     Main ouverte : la main s'ouvre = début, se ferme = fin (seuil, ou ouverture retombée d'un écart) ;
+#     Index tendu : index presque droit et les trois autres doigts repliés (pouce libre) = début,
+#       index replié ou main ouverte = fin ; point suivi = bout de l'index ;
+#   point suivi = centre de la paume (poing, main ouverte) ou bout de l'index ;
 #   coordonnées dans le repère du corps (défaut) ou de l'image, y vers le haut ;
 #   début et fin du tracé coupés, tracés trop courts rejetés ;
 #   main perdue pendant un tracé : le poignet de la pose prend le relais (décalé pour rester sur la paume),
@@ -13,7 +17,8 @@
 #   main verrouillée pendant le tracé : une main étiquetée du bon côté mais dont le poignet est loin du
 #   poignet de la pose choisi au début (erreur d'étiquette de MediaPipe), ou un point qui saute trop loin
 #   d'une image à l'autre, est ignoré (le relais prend la suite).
-# Sortie CHOP : l_* et r_* : x y open closed drawing npts valid ; strokes, cancels (compteurs).
+# Sortie CHOP : l_* et r_* : x y open closed drawing npts valid relay active ibend obend ;
+#   strokes, cancels (compteurs) ; ibend = pliure de l'index, obend = pliure du moins plié des 3 autres (°).
 # OSC (côté : 0 = gauche, 1 = droite) :
 #   /draw/start  côté
 #   /draw/point  côté x y              (en direct, pour l'affichage)
@@ -25,7 +30,7 @@
 #   'cancel' : dernière annulation {id, side, reason, img}
 #   'st'     : état de chaque main, dont le tracé en cours ('img' = points en coordonnées image)
 # Ne plus changer le miroir une fois les modèles enregistrés (le sens du tracé compte).
-# Version du 02.12.2026 23:45
+# Version du 03.12.2026 12:50
 # Historique :
 #   10.11.2026        première version
 #   02.12.2026 21:00  raison des annulations (perte, court, petit), points image, liaison avec 14_unistroke
@@ -35,6 +40,8 @@
 #   02.12.2026 23:30  main verrouillée pendant le tracé (erreurs d'étiquette gauche/droite), garde-fou des sauts
 #   02.12.2026 23:45  fin du tracé aussi quand l'ouverture remonte d'un écart par rapport au poing (Openrel) ;
 #                     garde-fou des sauts : après 3 sauts de suite, la nouvelle position est admise
+#   03.12.2026 10:40  geste de dessin au choix : Poing fermé, Main ouverte, Index tendu (refaire Setup Parameters)
+#   03.12.2026 12:50  Setup Parameters garde les réglages (seuls les nouveaux paramètres prennent leur défaut)
 
 import json, math
 
@@ -42,7 +49,8 @@ PALM = (0, 5, 9, 13, 17)                       # poignet + bases des doigts
 FINGERS = [(5, 6, 7, 8), (9, 10, 11, 12), (13, 14, 15, 16), (17, 18, 19, 20)]
 LS, RS, LH, RH = 11, 12, 23, 24                # tronc (pour le repère du corps)
 SIDES = ('l', 'r')
-CHANS = ['x', 'y', 'open', 'closed', 'drawing', 'npts', 'valid', 'relay']
+CHANS = ['x', 'y', 'open', 'closed', 'drawing', 'npts', 'valid', 'relay', 'active', 'ibend', 'obend']
+BEND_HYST = 25.0                                # hystérésis des pliures (index tendu), en degrés
 POSE_WRISTS = (15, 16)                          # poignets de la pose (côté choisi par proximité)
 FRAME_UNIT = {'body': 1.0, 'image': 0.2}         # unité de longueur : tronc, ou 1/5 de la largeur
 
@@ -77,7 +85,40 @@ def _dat(page, name, label, default):
     p.default = default
     p.val = default
 
+def _keep_values(scriptOp):
+    # valeurs actuelles des paramètres (pour que Setup Parameters ne remette pas tout aux défauts)
+    vals = {}
+    for p in scriptOp.customPars:
+        if p.isPulse or p.isMomentary:
+            continue
+        try:
+            vals[p.name] = (p.style, p.eval() if p.style not in ('DAT', 'CHOP', 'TOP', 'COMP', 'OP') else p.val)
+        except Exception:
+            pass
+    return vals
+
+def _restore_values(scriptOp, vals):
+    # remet les valeurs gardées sur les paramètres de même nom et de même type ; les nouveaux gardent leur défaut
+    n = 0
+    for p in scriptOp.customPars:
+        k = vals.get(p.name)
+        if k is None or k[0] != p.style:
+            continue
+        ro = p.readOnly
+        try:
+            p.readOnly = False
+            if p.style == 'Menu' and k[1] not in p.menuNames:
+                continue
+            p.val = k[1]
+            n += 1
+        except Exception:
+            pass
+        finally:
+            p.readOnly = ro
+    return n
+
 def onSetupParameters(scriptOp):
+    kept = _keep_values(scriptOp)
     scriptOp.destroyCustomPars()
 
     page = scriptOp.appendCustomPage('Sources')
@@ -95,11 +136,15 @@ def onSetupParameters(scriptOp):
     _float(page,  'Smooth',  'Lissage du point (0 = aucun)', 0.3, 0.0, 0.9)
 
     page = scriptOp.appendCustomPage('Main')
+    _menu(page, 'Drawmode', 'Geste de dessin', ['fist', 'open', 'index'],
+          ['Poing fermé', 'Main ouverte', 'Index tendu'], 'fist')
     _float(page, 'Closet',   'Fermée sous (ouverture)',  0.35, 0.0, 1.0)
     _float(page, 'Opent',    'Ouverte au-dessus de',     0.55, 0.0, 1.0)
     _float(page, 'Fistdeg',  'Flexion du poing (°)',      220.0, 100.0, 300.0)
     _float(page, 'Confirm',  'Confirmation (ms)',           80.0, 0.0, 300.0)
-    _float(page, 'Openrel',  'Fin si l\'ouverture remonte de (0 = seuil seul)', 0.3, 0.0, 1.0)
+    _float(page, 'Openrel',  'Fin si l\'ouverture change de (0 = seuil seul)', 0.3, 0.0, 1.0)
+    _float(page, 'Indexmax', 'Index tendu : pliure max de l\'index (°)', 60.0, 0.0, 270.0)
+    _float(page, 'Othersmin', 'Index tendu : pliure min des autres doigts (°)', 150.0, 0.0, 270.0)
 
     page = scriptOp.appendCustomPage('Tracé')
     _float(page, 'Trimstart', 'Couper au début (ms)',       80.0, 0.0, 500.0)
@@ -123,6 +168,9 @@ def onSetupParameters(scriptOp):
     _toggle(page, 'Sendlive', 'Envoyer les points en direct', True)
     _str(page, 'Addr', 'Préfixe OSC', '/draw')
     page.appendPulse('Printnames', label='Afficher les formats OSC')
+    n = _restore_values(scriptOp, kept)
+    if kept:
+        print('%s : Setup Parameters, %d réglages gardés' % (scriptOp.name, n))
     return
 
 def onPulse(par):
@@ -155,6 +203,52 @@ def _openness(h, fist):
         total += _angle(_sub(P[pip], P[mcp]), _sub(P[dip], P[pip]))
         total += _angle(_sub(P[dip], P[pip]), _sub(P[tip], P[dip]))
     return 1.0 - max(0.0, min(1.0, total / len(FINGERS) / fist))
+
+def _bends(h):
+    # pliure de l'index et du moins plié des trois autres doigts (somme des 3 angles, en degrés)
+    P = [(p['x'], p['y'], p['z']) for p in h]
+    def bend(f):
+        mcp, pip, dip, tip = f
+        return (_angle(_sub(P[mcp], P[0]),   _sub(P[pip], P[mcp])) +
+                _angle(_sub(P[pip], P[mcp]), _sub(P[dip], P[pip])) +
+                _angle(_sub(P[dip], P[pip]), _sub(P[tip], P[dip])))
+    return bend(FINGERS[0]), min(bend(f) for f in FINGERS[1:])
+
+def _point(img, ratio, mode):
+    # point suivi en coordonnées image corrigées : bout de l'index, ou centre de la paume
+    if mode == 'index':
+        return img[8]['x'], (1.0 - img[8]['y']) * ratio
+    return (sum(img[i]['x'] for i in PALM) / len(PALM),
+            (1.0 - sum(img[i]['y'] for i in PALM) / len(PALM)) * ratio)
+
+def _drawpose(s, mode, o, ib, ob, P_):
+    # geste de dessin : (actif ?, comment il finit) ; actif inchangé entre les seuils (hystérésis)
+    act, ct, ot, rel = s.get('act', False), P_.Closet.eval(), P_.Opent.eval(), P_.Openrel.eval()
+    drawing = s['drawing']
+    if drawing:
+        s['omin'] = min(s.get('omin', o), o)
+        s['omax'] = max(s.get('omax', o), o)
+    if mode == 'open':
+        if o < ct:
+            return False, ''
+        if drawing and rel > 0 and o < s.get('omax', o) - rel and o < ot - 0.1:
+            return False, " (fin par écart d'ouverture %.2f -> %.2f)" % (s.get('omax', o), o)
+        return (True, '') if o > ot else (act, '')
+    if mode == 'index':
+        imax, omn = P_.Indexmax.eval(), P_.Othersmin.eval()
+        if ib <= imax and ob >= omn:
+            return True, ''
+        if ib > imax + BEND_HYST:
+            return False, ' (index replié)'
+        if ob < omn - BEND_HYST:
+            return False, ' (main ouverte)'
+        return act, ''
+    # poing fermé
+    if o > ot:
+        return False, ''
+    if drawing and rel > 0 and o > s.get('omin', o) + rel and o > ct + 0.1:
+        return False, " (fin par écart d'ouverture %.2f -> %.2f)" % (s.get('omin', o), o)
+    return (True, '') if o < ct else (act, '')
 
 def _load(dat):
     try:
@@ -322,8 +416,7 @@ def onCook(scriptOp):
             foreign = ''
             if sd in hands and s['drawing']:
                 im = hands[sd][1]
-                fx = sum(im[i]['x'] for i in PALM) / len(PALM)
-                fy = (1.0 - sum(im[i]['y'] for i in PALM) / len(PALM)) * ratio
+                fx, fy = _point(im, ratio, P_.Drawmode.eval())
                 hx0, hy0 = im[0]['x'], (1.0 - im[0]['y']) * ratio
                 lk = wrists.get(s.get('lock'))
                 if (P_.Locklabel.eval() and lk and lk[2] >= P_.Posevis.eval()
@@ -373,8 +466,7 @@ def onCook(scriptOp):
             world, img = hands[sd]
 
             # Point : centre de la paume, en coordonnées image corrigées
-            px = sum(img[i]['x'] for i in PALM) / len(PALM)
-            py = (1.0 - sum(img[i]['y'] for i in PALM) / len(PALM)) * ratio
+            px, py = _point(img, ratio, P_.Drawmode.eval())
             # poignet de la pose le plus proche du poignet de la main, et décalage poignet -> paume
             hx, hy = img[0]['x'], (1.0 - img[0]['y']) * ratio
             near = [(math.hypot(w[0] - hx, w[1] - hy), i) for i, w in wrists.items()
@@ -389,33 +481,31 @@ def onCook(scriptOp):
             s['lastraw'] = (px, py)
             x, y, xi, yi = _place(s, px, py, frame, P_)
 
-            # Ouverture et état fermé, avec hystérésis puis confirmation
+            # Ouverture, main fermée (sortie CHOP), pliures ; puis geste de dessin avec confirmation
             o = _openness(world, P_.Fistdeg.eval())
             s['open'] = o
-            if s['drawing']:
-                s['omin'] = min(s.get('omin', o), o)          # poing le plus serré du tracé
-            rel = P_.Openrel.eval()
-            relopen = (s['drawing'] and rel > 0 and o > s.get('omin', o) + rel
-                       and o > P_.Closet.eval() + 0.1)        # ouverture remontée nettement
-            raw = s['closed']
-            if o > P_.Opent.eval() or relopen:
-                raw = False
-            elif o < P_.Closet.eval():
-                raw = True
-            if not raw and s['closed']:
-                s['endhow'] = '' if o > P_.Opent.eval() else ' (fin par écart d\'ouverture %.2f -> %.2f)' % (s.get('omin', o), o)
-            if raw != s['closed']:
+            if o < P_.Closet.eval():
+                s['closed'] = True
+            elif o > P_.Opent.eval():
+                s['closed'] = False
+            ib, ob = _bends(world)
+            s['ibend'], s['obend'] = ib, ob
+            raw, how = _drawpose(s, P_.Drawmode.eval(), o, ib, ob, P_)
+            act = s.get('act', False)
+            if not raw and act:
+                s['endhow'] = how
+            if raw != act:
                 if s.get('cand') != raw:
                     s['cand'], s['cand_t'] = raw, now
                 elif now - s['cand_t'] >= P_.Confirm.eval() / 1000.0:
-                    s['closed'] = raw
+                    s['act'] = raw
                     s['cand'] = None
-                    if raw:                                  # main fermée : début du tracé
+                    if raw:                                  # geste de dessin : début du tracé
                         s['drawing'], s['pts'], s['img'], s['t_start'] = True, [], [], s['cand_t']
                         s['nrelay'], s['nreject'], s['lock'] = 0, 0, s.get('pidx')
-                        s['omin'] = o
+                        s['omin'] = s['omax'] = o
                         msgs.append((pre + '/start', [side_id]))
-                    elif s['drawing']:                       # main rouverte : fin du tracé
+                    elif s['drawing']:                       # fin du geste de dessin : fin du tracé
                         _end_stroke(S, s, sd, s['cand_t'], P_, msgs, verbose, s.get('endhow', ''))
             else:
                 s['cand'] = None
@@ -433,7 +523,8 @@ def onCook(scriptOp):
         vals = {'x': s.get('x', 0.0), 'y': s.get('y', 0.0), 'open': s.get('open', 0.0),
                 'closed': float(s['closed']), 'drawing': float(s['drawing']),
                 'npts': float(len(s['pts'])), 'valid': float(s.get('valid', 0)),
-                'relay': float(s.get('relay', 0))}
+                'relay': float(s.get('relay', 0)), 'active': float(s.get('act', False)),
+                'ibend': float(s.get('ibend', 0.0)), 'obend': float(s.get('obend', 0.0))}
         for n in CHANS:
             scriptOp.appendChan(sd + '_' + n)[0] = vals[n]
     scriptOp.appendChan('strokes')[0] = float(S.get('nstroke', 0))

@@ -5,9 +5,12 @@
 #   rééchantillonnage à N points, (rotation), échelle uniforme, centrage, distance moyenne aux modèles,
 #   score = 1 − distance / (½ diagonale) ; « unknown » sous le seuil de rejet, « ambiguous » si l'écart
 #   entre le 1er et le 2e est trop faible.
-# Modèles : un fichier JSON par pièce (dossier « gestes » à côté du projet), enregistré à chaque changement.
-#   Points bruts gardés (on peut changer N ou la rotation plus tard). Import d'un fichier de Max
-#   (unistroke.js savedict puis [dict] write) ou d'une autre pièce : fusion ou remplacement.
+# Modèles : un fichier JSON par pièce, <dossier>/<pièce>.json (dossier par défaut « gestes » à côté du
+#   projet, ou chemin complet), enregistré à chaque changement ; points bruts gardés (N et la rotation
+#   peuvent changer ensuite). Lexique : <dossier>/lexique/<geste>.json, un fichier par geste (même format).
+#   Gestes actifs : seuls ces gestes sont reconnus (vide ou * = tous) ; Gestes connus et Lexique : listes
+#   en lecture seule. Import par nom (pièce du dossier, puis lexique) ou chemin, en fusion ou remplacement,
+#   y compris un fichier de Max (unistroke.js savedict puis [dict] write). Noms de gestes sans espace.
 # Apprentissage (page Apprendre, « Mode d'apprentissage ») :
 #   Non : reconnaissance seule ; À valider : chaque tracé accepté par draw_stroke entre dans une file
 #   d'attente (rien n'est écrasé, la vidéo peut continuer) ; Accepter = apprendre le plus ancien sous le nom
@@ -24,7 +27,10 @@
 #   /unistroke/learned nom nombre_d_exemples
 #   /unistroke/models  nombre_de_modèles nombre_de_classes
 #   /unistroke/queue   taille_de_la_file meilleur score   (mode À valider, à chaque changement de la file)
-# Version du 03.12.2026 00:10
+#   /unistroke/stroke  côté nom score n x1 y1 ... xn yn   (si activé : le tracé dans le repère du tracé,
+#                      à la fin de chaque tracé, reconnu ou non)
+#   /unistroke/known   noms…   /unistroke/active noms… (vide = tous)   /unistroke/lexicon noms…
+# Version du 03.12.2026 13:00
 # Historique :
 #   02.12.2026 21:00  première version (port de max/unistroke.js, modèles JSON par pièce, import, FluCoMa)
 #   02.12.2026 21:15  import : doublons reconnus malgré l'arrondi du fichier
@@ -36,6 +42,13 @@
 #   03.12.2026 00:05  bouton Refuser renommé Refuse (le nom Reject était déjà pris par le score minimal)
 #   03.12.2026 00:10  qn = taille réelle de la file quel que soit le mode ; la table indique le mode
 #                     et se met à jour quand le mode change
+#   03.12.2026 11:00  fichiers <pièce>.json (ancien unistroke_<pièce>.json renommé), dossier libre, lexique
+#                     (exporter, ajouter, retirer), renommer un geste, gestes actifs / connus / lexique,
+#                     import par nom, /unistroke/stroke, interrupteur vers Max (refaire Setup Parameters)
+#   03.12.2026 12:35  Enregistrer, Enregistrer sous (nouvelle pièce, avec Remplacer) (refaire Setup Parameters)
+#   03.12.2026 12:50  Setup Parameters garde les réglages ; nombre de tracés en attente affiché (Queuecount) ;
+#                     taille max de la file en bas de la page Apprendre
+#   03.12.2026 13:00  (correctif) Setup Parameters : lecture seule réglée après la création de tous les champs
 
 import json, math, os, random, datetime
 
@@ -85,7 +98,40 @@ def _op(page, name, label, default, kind):
     p.default = default
     p.val = default
 
+def _keep_values(scriptOp):
+    # valeurs actuelles des paramètres (pour que Setup Parameters ne remette pas tout aux défauts)
+    vals = {}
+    for p in scriptOp.customPars:
+        if p.isPulse or p.isMomentary:
+            continue
+        try:
+            vals[p.name] = (p.style, p.eval() if p.style not in ('DAT', 'CHOP', 'TOP', 'COMP', 'OP') else p.val)
+        except Exception:
+            pass
+    return vals
+
+def _restore_values(scriptOp, vals):
+    # remet les valeurs gardées sur les paramètres de même nom et de même type ; les nouveaux gardent leur défaut
+    n = 0
+    for p in scriptOp.customPars:
+        k = vals.get(p.name)
+        if k is None or k[0] != p.style:
+            continue
+        ro = p.readOnly
+        try:
+            p.readOnly = False
+            if p.style == 'Menu' and k[1] not in p.menuNames:
+                continue
+            p.val = k[1]
+            n += 1
+        except Exception:
+            pass
+        finally:
+            p.readOnly = ro
+    return n
+
 def onSetupParameters(scriptOp):
+    kept = _keep_values(scriptOp)
     scriptOp.destroyCustomPars()
 
     page = scriptOp.appendCustomPage('Source')
@@ -94,27 +140,42 @@ def onSetupParameters(scriptOp):
 
     page = scriptOp.appendCustomPage('Modèles')
     _str(page, 'Piece', 'Pièce', 'OpenWork')
-    _str(page, 'Folder', 'Dossier (relatif au projet)', 'gestes')
+    _str(page, 'Folder', 'Dossier (relatif au projet, ou chemin complet)', 'gestes')
+    _str(page, 'Active', 'Gestes actifs (vide ou * = tous)', '')
+    _str(page, 'Known', 'Gestes connus (pièce chargée)', '')
+    _str(page, 'Lexicon', 'Lexique (gestes disponibles)', '')
     page.appendPulse('Reload', label='Recharger le fichier')
+    page.appendPulse('Save', label='Enregistrer (déjà automatique à chaque changement)')
+    _str(page, 'Saveas', 'Enregistrer sous (nom de pièce)', '')
+    _toggle(page, 'Saveasreplace', 'Remplacer si la pièce existe', False)
+    page.appendPulse('Saveasgo', label='Enregistrer sous')
     page.appendPulse('Printmodels', label='Afficher les modèles')
 
     page = scriptOp.appendCustomPage('Apprendre')
     _str(page, 'Name', 'Nom du geste', 'geste1')
     _menu(page, 'Learnmode', "Mode d'apprentissage", ['off', 'validate', 'auto'],
           ['Non (reconnaissance seule)', 'À valider (file d\'attente)', 'Tout apprendre'], 'off')
+    _int(page, 'Queuecount', 'Tracés en attente (file)', 0, 0, 200)
     page.appendPulse('Accept', label='Accepter (apprend le plus ancien en attente)')
     page.appendPulse('Refuse', label='Refuser (jette le plus ancien en attente)')
     page.appendPulse('Acceptall', label='Tout accepter')
     page.appendPulse('Clearqueue', label="Vider la file d'attente")
-    _int(page, 'Queuemax', "Taille max de la file", 30, 1, 200)
     page.appendPulse('Learn', label='Apprendre le dernier tracé')
     page.appendPulse('Undo', label='Retirer le dernier modèle appris')
-    page.appendPulse('Forget', label='Oublier tous les modèles de ce nom')
+    page.appendPulse('Forget', label='Retirer ce geste de la pièce (tous ses exemples)')
+    _str(page, 'Newname', 'Nouveau nom', '')
+    page.appendPulse('Rename', label='Renommer ce geste (réunit si le nom existe)')
     _toggle(page, 'Allowclear', 'Autoriser « Tout effacer »', False)
     page.appendPulse('Clear', label='Tout effacer')
+    _int(page, 'Queuemax', "Taille max de la file (tracés gardés au plus)", 30, 1, 200)
 
-    page = scriptOp.appendCustomPage('Import')
-    p = page.appendFile('Importfile', label='Fichier à importer (.json)')[0]
+    page = scriptOp.appendCustomPage('Lexique')
+    _str(page, 'Exportname', 'Nom dans le lexique (vide = même nom)', '')
+    _toggle(page, 'Exportreplace', 'Remplacer dans le lexique', False)
+    page.appendPulse('Exportlex', label='Exporter ce geste vers le lexique')
+    _str(page, 'Addnames', 'Gestes à ajouter (noms séparés par des espaces)', '')
+    page.appendPulse('Addlex', label='Ajouter du lexique à la pièce')
+    _str(page, 'Importfile', 'Fichier à importer (nom ou chemin)', '')
     _menu(page, 'Importmode', 'Mode', ['merge', 'replace'],
           ['Fusionner avec les modèles actuels', 'Remplacer les modèles actuels'], 'merge')
     page.appendPulse('Import', label='Importer')
@@ -136,13 +197,19 @@ def onSetupParameters(scriptOp):
 
     page = scriptOp.appendCustomPage('OSC')
     _op(page, 'Oscdat', 'DAT OSC Out', 'oscout2', 'DAT')
-    _toggle(page, 'Oscsend',    'Envoyer en OSC', True)
+    _toggle(page, 'Oscsend',    'Envoyer vers Max', True)
+    _toggle(page, 'Sendstroke', 'Envoyer le tracé avec le résultat', True)
     _toggle(page, 'Sendvector', 'Envoyer le vecteur normalisé', False)
     _str(page, 'Addr', 'Préfixe OSC', '/unistroke')
     page.appendPulse('Printnames', label='Afficher les formats OSC')
 
     page = scriptOp.appendCustomPage('Affichage')
     _float(page, 'Holdtime', "Durée d'affichage du dernier tracé (s)", 3.0, 0.0, 30.0)
+    for nm in ('Known', 'Lexicon', 'Queuecount'):            # lecture seule (une fois tous créés)
+        getattr(scriptOp.par, nm).readOnly = True
+    n = _restore_values(scriptOp, kept)
+    if kept:
+        print('%s : Setup Parameters, %d réglages gardés' % (scriptOp.name, n))
     return
 
 # ---------- géométrie $1 (identique à max/unistroke.js) ----------
@@ -266,11 +333,86 @@ def _augment(src, P_):
 
 # ---------- modèles et fichier ----------
 
-def _path(P_):
+def _folder(P_):
     folder = P_.Folder.eval().strip() or 'gestes'
+    folder = os.path.expanduser(folder)
     if not os.path.isabs(folder):
         folder = os.path.join(project.folder, folder)
-    return os.path.join(folder, 'unistroke_' + (P_.Piece.eval().strip() or 'piece') + '.json')
+    return folder
+
+def _path(P_):
+    return os.path.join(_folder(P_), (P_.Piece.eval().strip() or 'piece') + '.json')
+
+def _lexdir(P_):
+    return os.path.join(_folder(P_), 'lexique')
+
+def _clean(name):
+    # nom de geste : sans espace (remplacées par _)
+    return '_'.join(str(name).split())
+
+def _names(txt):
+    return [n for n in str(txt).split() if n]
+
+def _active(P_):
+    # ensemble des gestes actifs, ou None = tous
+    a = _names(P_.Active.eval())
+    return None if not a or '*' in a else set(a)
+
+def _set_ro(scriptOp, name, val):
+    # écrit un paramètre en lecture seule (Gestes connus, Lexique) s'il a changé
+    p = getattr(scriptOp.par, name, None)
+    if p is None or p.eval() == val:
+        return
+    p.readOnly = False
+    p.val = val
+    p.readOnly = True
+
+def _lexicon_names(P_):
+    d = _lexdir(P_)
+    try:
+        return sorted(os.path.splitext(n)[0] for n in os.listdir(d) if n.endswith('.json'))
+    except Exception:
+        return []
+
+def _write_templates(path, templates, piece):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    arr = [{'name': t['name'], 'raw': [round(v, 5) for p in t['raw'] for v in p],
+            'side': t.get('side', ''), 'frame': t.get('frame', ''), 'mirror': t.get('mirror', None),
+            'date': t.get('date', '')} for t in templates]
+    obj = {'format': FORMAT, 'version': 1, 'piece': piece,
+           'saved': datetime.datetime.now().isoformat(timespec='seconds'), 'templates': arr}
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+def _merge(cur, new):
+    # ajoute les modèles de new absents de cur ; renvoie le nombre ajouté
+    key_of = lambda t: (t['name'], tuple(round(v, 5) for p in t['raw'] for v in p))
+    seen = set(key_of(t) for t in cur)
+    added = 0
+    for t in new:
+        k = key_of(t)
+        if k not in seen:
+            cur.append(t)
+            seen.add(k)
+            added += 1
+    return added
+
+def _resolve(P_, name):
+    # nom ou chemin -> fichier : chemin complet, pièce du dossier, puis geste du lexique
+    name = name.strip()
+    if not name:
+        return None
+    cands = [os.path.expanduser(name)] if (os.sep in name or name.endswith('.json')) else []
+    base = name if name.endswith('.json') else name + '.json'
+    cands += [os.path.join(_folder(P_), base), os.path.join(_lexdir(P_), base)]
+    for c in cands:
+        if not os.path.isabs(c):
+            c = os.path.join(project.folder, c)
+        if os.path.exists(c):
+            return c
+    return None
 
 def _pairs(raw):
     # liste plate [x1, y1, ...] ou liste de paires -> [(x, y)]
@@ -299,16 +441,7 @@ def _read_templates(path):
 def _save(scriptOp):
     P_, S = scriptOp.par, scriptOp.storage
     path = _path(P_)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    arr = [{'name': t['name'], 'raw': [round(v, 5) for p in t['raw'] for v in p],
-            'side': t.get('side', ''), 'frame': t.get('frame', ''), 'mirror': t.get('mirror', None),
-            'date': t.get('date', '')} for t in S.get('templates', [])]
-    obj = {'format': FORMAT, 'version': 1, 'piece': P_.Piece.eval(),
-           'saved': datetime.datetime.now().isoformat(timespec='seconds'), 'templates': arr}
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    _write_templates(path, S.get('templates', []), P_.Piece.eval())
     S['loaded'] = path
 
 def _rebuild(scriptOp):
@@ -322,6 +455,14 @@ def _load(scriptOp, quiet=False):
     P_, S = scriptOp.par, scriptOp.storage
     path = _path(P_)
     S['loaded'] = path
+    old = os.path.join(_folder(P_), 'unistroke_' + (P_.Piece.eval().strip() or 'piece') + '.json')
+    if not os.path.exists(path) and os.path.exists(old):    # ancien nom de fichier (avant le 03.12.2026)
+        try:
+            os.rename(old, path)
+            print('unistroke : fichier renommé', old, '->', path)
+        except Exception as e:
+            path = old
+            print('unistroke : ancien fichier utilisé tel quel (%s)' % e)
     if not os.path.exists(path):
         S['templates'] = []
         if not quiet:
@@ -345,8 +486,19 @@ def _classes(templates):
     return counts
 
 def _announce(scriptOp):
+    # nombre de modèles, gestes connus, actifs et lexique : paramètres en lecture seule et OSC
+    P_ = scriptOp.par
     tp = scriptOp.storage.get('templates', [])
-    _send(scriptOp, [('/models', [len(tp), len(_classes(tp))])])
+    known = sorted(_classes(tp))
+    lex = _lexicon_names(P_)
+    _set_ro(scriptOp, 'Known', ' '.join(known))
+    _set_ro(scriptOp, 'Lexicon', ' '.join(lex))
+    act = _active(P_)
+    _send(scriptOp, [('/models', [len(tp), len(known)]), ('/known', known),
+                     ('/active', sorted(act) if act is not None else []), ('/lexicon', lex)])
+    missing = sorted(act - set(known)) if act is not None else []
+    if missing:
+        print('unistroke : gestes actifs absents de la pièce :', ' '.join(missing))
 
 # ---------- OSC et affichage ----------
 
@@ -374,10 +526,13 @@ def _learn(scriptOp, stroke, name=None):
     if not stroke:
         print('unistroke : rien à apprendre, dessinez d\'abord un tracé')
         return
-    name = (name or P_.Name.eval()).strip()
+    raw_name = (name or P_.Name.eval()).strip()
+    name = _clean(raw_name)
     if not name:
         print('unistroke : donnez un nom au geste (page Apprendre)')
         return
+    if name != raw_name:
+        print('unistroke : nom de geste sans espace : « %s » devient « %s »' % (raw_name, name))
     t = {'name': name, 'raw': list(stroke['pts']), 'side': stroke.get('side', ''),
          'frame': stroke.get('frame', ''), 'mirror': stroke.get('mirror', None),
          'date': datetime.datetime.now().isoformat(timespec='seconds')}
@@ -405,6 +560,9 @@ def _recognize(scriptOp, stroke):
     if P_.Sendvector.eval():
         msgs.append(('/vector', [sd] + [float(v) for p in norm for v in p]))
     tps = S.get('templates', [])
+    act = _active(P_)
+    if act is not None:
+        tps = [t for t in tps if t['name'] in act]
     if P_.Strictframe.eval():
         ok = [t for t in tps if (not t.get('frame') or t['frame'] == stroke.get('frame'))
               and (t.get('mirror') is None or t['mirror'] == stroke.get('mirror'))]
@@ -414,8 +572,11 @@ def _recognize(scriptOp, stroke):
             S['warned'] = True
         tps = ok
     top = _recognize_all(norm, tps, rot)
+    flat = [float(v) for p in stroke['pts'] for v in p]
     if not top:
         msgs.append(('/result', [sd, 'none', 0.0, 0.0, 'none']))
+        if P_.Sendstroke.eval():
+            msgs.append(('/stroke', [sd, 'none', 0.0, len(stroke['pts'])] + flat))
         _send(scriptOp, msgs)
         _show(scriptOp, stroke.get('img'), 'unknown', 'aucun modèle')
         return
@@ -431,6 +592,8 @@ def _recognize(scriptOp, stroke):
         t += [nm, float(sc)]
     msgs.append(('/top', [sd] + t))
     msgs.append(('/result', [sd, name, float(score), float(margin), best]))
+    if P_.Sendstroke.eval():
+        msgs.append(('/stroke', [sd, name, float(score), len(stroke['pts'])] + flat))
     _send(scriptOp, msgs)
     S['last_result'] = {'name': name, 'best': best, 'score': score, 'margin': margin}
     if name == best:
@@ -455,6 +618,7 @@ def _queue_changed(scriptOp):
     q = S.get('queue', [])
     head = q[0] if q else None
     _qlabel(scriptOp)
+    _set_ro(scriptOp, 'Queuecount', len(q))
     _send(scriptOp, [('/queue', [len(q), head['best'] if head else '', float(head['score']) if head else 0.0])])
     try:
         t = scriptOp.parent().op('unistroke_attente')
@@ -485,9 +649,10 @@ def _enqueue(scriptOp, stroke):
 
 def _import(scriptOp):
     P_, S = scriptOp.par, scriptOp.storage
-    path = P_.Importfile.eval()
-    if not path or not os.path.exists(path):
-        print('unistroke : choisissez un fichier à importer (page Import)')
+    path = _resolve(P_, P_.Importfile.eval())
+    if not path:
+        print('unistroke : fichier introuvable « %s » (nom d\'une pièce du dossier, d\'un geste du lexique, '
+              'ou chemin complet)' % P_.Importfile.eval())
         return
     try:
         new = _read_templates(path)
@@ -498,15 +663,7 @@ def _import(scriptOp):
     if P_.Importmode.eval() == 'replace':
         cur, added = new, len(new)
     else:
-        key_of = lambda t: (t['name'], tuple(round(v, 5) for p in t['raw'] for v in p))
-        seen = set(key_of(t) for t in cur)
-        added = 0
-        for t in new:
-            key = key_of(t)
-            if key not in seen:
-                cur.append(t)
-                seen.add(key)
-                added += 1
+        added = _merge(cur, new)
     S['templates'] = cur
     _rebuild(scriptOp)
     _save(scriptOp)
@@ -516,6 +673,68 @@ def _import(scriptOp):
     if nomark:
         print('unistroke : %d modèles importés sans repère ni miroir (Max) : ils sont toujours utilisés ; '
               'vérifier qu\'ils ont été dessinés avec le même miroir que maintenant' % nomark)
+    _announce(scriptOp)
+
+def _rename(scriptOp):
+    P_, S = scriptOp.par, scriptOp.storage
+    old, new = _clean(P_.Name.eval()), _clean(P_.Newname.eval())
+    tp = S.get('templates', [])
+    n = sum(1 for t in tp if t['name'] == old)
+    if not n or not new or new == old:
+        print('unistroke : renommer : « %s » absent de la pièce, ou nouveau nom vide' % old)
+        return
+    merged = new in _classes(tp)
+    for t in tp:
+        if t['name'] == old:
+            t['name'] = new
+    S['templates'] = tp
+    _save(scriptOp)
+    act = _names(P_.Active.eval())
+    if old in act:                                           # garder le geste actif sous son nouveau nom
+        P_.Active = ' '.join(dict.fromkeys(new if a == old else a for a in act))
+    P_.Name = new
+    print('unistroke : « %s » renommé « %s » (%d exemples)%s' % (old, new, n,
+          ', réuni avec les exemples existants' if merged else ''))
+    _announce(scriptOp)
+
+def _export_lex(scriptOp):
+    P_, S = scriptOp.par, scriptOp.storage
+    name = _clean(P_.Name.eval())
+    target = _clean(P_.Exportname.eval()) or name
+    tp = [dict(t, name=target) for t in S.get('templates', []) if t['name'] == name]
+    if not tp:
+        print('unistroke : exporter : « %s » absent de la pièce' % name)
+        return
+    path = os.path.join(_lexdir(P_), target + '.json')
+    if os.path.exists(path) and not P_.Exportreplace.eval():
+        print('unistroke : « %s » existe déjà dans le lexique ; cocher « Remplacer dans le lexique »' % target)
+        return
+    _write_templates(path, tp, 'lexique')
+    print('unistroke : « %s » exporté dans le lexique sous le nom « %s » (%d exemples) : %s'
+          % (name, target, len(tp), path))
+    _announce(scriptOp)
+
+def _add_lex(scriptOp):
+    P_, S = scriptOp.par, scriptOp.storage
+    names = [_clean(n) for n in _names(P_.Addnames.eval())]
+    if not names:
+        print('unistroke : ajouter : écrire les noms des gestes dans « Gestes à ajouter »')
+        return
+    cur = S.get('templates', [])
+    for n in names:
+        path = os.path.join(_lexdir(P_), n + '.json')
+        if not os.path.exists(path):
+            print('unistroke : « %s » absent du lexique (%s)' % (n, _lexdir(P_)))
+            continue
+        try:
+            added = _merge(cur, _read_templates(path))
+        except Exception as e:
+            print('unistroke : lexique « %s » illisible : %s' % (n, e))
+            continue
+        print('unistroke : « %s » ajouté depuis le lexique (%d exemples nouveaux)' % (n, added))
+    S['templates'] = cur
+    _rebuild(scriptOp)
+    _save(scriptOp)
     _announce(scriptOp)
 
 def _export_dataset(scriptOp):
@@ -584,8 +803,36 @@ def onPulse(par):
         print('unistroke : retiré le dernier modèle « %s » (%d restants de ce nom)'
               % (t['name'], _classes(tp).get(t['name'], 0)))
         _announce(scriptOp)
+    elif name == 'Save':
+        _save(scriptOp)
+        print('unistroke : %d modèles enregistrés dans %s' % (len(S.get('templates', [])), _path(P_)))
+    elif name == 'Saveasgo':
+        new = '_'.join(P_.Saveas.eval().split())
+        if new.endswith('.json'):
+            new = new[:-5]
+        if not new:
+            print('unistroke : enregistrer sous : écrire le nom de la nouvelle pièce')
+            return
+        path = os.path.join(_folder(P_), new + '.json')
+        if os.path.exists(path) and not P_.Saveasreplace.eval():
+            print('unistroke : la pièce « %s » existe déjà ; cocher « Remplacer si la pièce existe »' % new)
+            return
+        _write_templates(path, S.get('templates', []), new)
+        old = P_.Piece.eval()
+        S['loaded'] = path                                   # la pièce change sans recharger le fichier
+        P_.Piece = new
+        P_.Saveasreplace = False
+        print('unistroke : « %s » enregistrée sous « %s » (%d modèles) ; pièce en cours : %s'
+              % (old, new, len(S.get('templates', [])), new))
+        _announce(scriptOp)
+    elif name == 'Rename':
+        _rename(scriptOp)
+    elif name == 'Exportlex':
+        _export_lex(scriptOp)
+    elif name == 'Addlex':
+        _add_lex(scriptOp)
     elif name == 'Forget':
-        nm = P_.Name.eval().strip()
+        nm = _clean(P_.Name.eval())
         tp = S.get('templates', [])
         keep = [t for t in tp if t['name'] != nm]
         S['templates'] = keep
@@ -612,6 +859,9 @@ def onPulse(par):
         print(a + '/vector côté x1 y1 ... (2 x N valeurs, si activé)')
         print(a + '/learned nom nombre_d_exemples')
         print(a + '/models nombre_de_modèles nombre_de_classes')
+        print(a + '/queue taille meilleur score')
+        print(a + '/stroke côté nom score n x1 y1 ... xn yn   (repère du tracé, si activé)')
+        print(a + '/known noms…   ' + a + '/active noms… (vide = tous)   ' + a + '/lexicon noms…')
     return
 
 # ---------- calcul ----------
@@ -624,6 +874,9 @@ def onCook(scriptOp):
         _load(scriptOp, quiet=False)
     if S.get('normkey') != (int(P_.Npoints.eval()), bool(P_.Rotate.eval())):
         _rebuild(scriptOp)
+    if S.get('lastactive') != P_.Active.eval():              # gestes actifs changés (panneau ou Max)
+        S['lastactive'] = P_.Active.eval()
+        _announce(scriptOp)
 
     draw = P_.Drawop.eval()
     want = ('l', 'r') if P_.Side.eval() == 'both' else (P_.Side.eval(),)
@@ -674,6 +927,7 @@ def onCook(scriptOp):
         S['lastmode'] = P_.Learnmode.eval()
         _queue_changed(scriptOp)
     qall = S.get('queue', [])
+    _set_ro(scriptOp, 'Queuecount', len(qall))
     q = qall if P_.Learnmode.eval() == 'validate' else []    # affichage seulement en mode À valider
     _qlabel(scriptOp)                                        # (nom changé, mode changé, file vide)
     qpts = list(q[0]['stroke'].get('img') or []) if q else []

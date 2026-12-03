@@ -304,9 +304,9 @@ scripts:
     patch: script_draw_stroke
     group: gestes
     title: Tracés pour l'unistroke
-    summary: "Un tracé dans l'air pour la reconnaissance $1 (14_unistroke dans TD, ou unistroke.js dans Max) : poing fermé = début, main ouverte = fin."
+    summary: "Un tracé dans l'air pour la reconnaissance $1 (14_unistroke dans TD, ou unistroke.js dans Max) ; geste de dessin au choix : poing fermé, main ouverte ou index tendu."
     inputs: DAT hand_results et pose_results (repère du corps, relais par le poignet de la pose).
-    chop: "l_* et r_* : x y open closed drawing npts valid relay ; strokes, cancels (compteurs)."
+    chop: "l_* et r_* : x y open closed drawing npts valid relay active ibend obend ; strokes, cancels (compteurs)."
     osc:
       - addr: /draw/start
         dat: oscout2
@@ -338,6 +338,8 @@ scripts:
           - [1, raison, "perte (main perdue), court, petit, long (au-delà de la durée max)"]
     notes:
       - "Ne plus changer le miroir une fois les modèles enregistrés : le sens du tracé compte."
+      - "Geste de dessin (page Main) : Poing fermé (fermer = début, ouvrir = fin), Main ouverte (ouvrir = début, fermer = fin, la main est mieux suivie), Index tendu (index droit et trois doigts repliés, pouce libre ; point suivi = bout de l'index ; canaux ibend / obend pour régler les seuils)."
+      - "Setup Parameters garde les réglages (seuls les nouveaux paramètres prennent leur valeur par défaut)."
       - "Main perdue pendant un tracé (fréquent poing fermé) : le poignet de la pose prend le relais, décalé pour rester sur la paume ; le tracé finit au retour de la main ouverte, ou il est annulé au bout de la durée max du relais."
       - "Pendant le tracé, la main est verrouillée sur le poignet de la pose choisi au début : une erreur d'étiquette gauche/droite de MediaPipe ou un saut trop grand est ignoré."
       - "Fin du tracé aussi quand l'ouverture remonte d'un écart par rapport au poing (main ouverte vue par la tranche)."
@@ -400,12 +402,82 @@ scripts:
           - [1, taille, "tracés en attente de validation"]
           - [1, meilleur, "geste le plus proche du plus ancien en attente"]
           - [1, score, "son score"]
+      - addr: /unistroke/stroke
+        dat: oscout2
+        rate: evenement
+        n: "4 + 2n"
+        values:
+          - [1, côté, "0 / 1"]
+          - [1, nom, "comme /unistroke/result"]
+          - [1, score, "score du meilleur geste"]
+          - [1, n, "nombre de points"]
+          - ["2n", x1 y1 …, "le tracé dans le repère du tracé (corps), reconnu ou non (option)"]
+      - addr: /unistroke/known
+        dat: oscout2
+        rate: evenement
+        n: "k"
+        values:
+          - ["k", noms…, "gestes de la pièce chargée (à chaque changement)"]
+      - addr: /unistroke/active
+        dat: oscout2
+        rate: evenement
+        n: "k"
+        values:
+          - ["k", noms…, "gestes actifs (aucun = tous)"]
+      - addr: /unistroke/lexicon
+        dat: oscout2
+        rate: evenement
+        n: "k"
+        values:
+          - ["k", noms…, "gestes disponibles dans le lexique"]
     notes:
-      - "Modèles : gestes/unistroke_<pièce>.json à côté du .toe, enregistré à chaque changement (points bruts : N et la rotation peuvent changer ensuite)."
+      - "Modèles : <dossier>/<pièce>.json (dossier par défaut gestes/ à côté du .toe, ou chemin complet), enregistré à chaque changement ; Enregistrer sous crée une nouvelle pièce. Points bruts : N et la rotation peuvent changer ensuite."
+      - "Lexique : <dossier>/lexique/<geste>.json ; exporter un geste (éventuellement sous un autre nom), ajouter des gestes du lexique à la pièce, retirer, renommer (réunit si le nom existe)."
+      - "Gestes actifs : seuls ces gestes sont reconnus (vide ou * = tous), réglables depuis Max (/unistroke/active un cercle) et enregistrés dans les presets de l'interface ; Gestes connus, Lexique et Tracés en attente en lecture seule."
       - "Mode À valider : chaque tracé accepté entre dans une file ; Accepter l'apprend sous le nom en cours, Refuser le jette. La vidéo peut continuer."
       - "Import d'un fichier de Max (unistroke.js savedict puis [dict] write) ou d'une autre pièce, en fusion ou en remplacement."
       - "Affichage : outils/vue_unistroke.py construit la vue dans comp2 (trait) et comp7 (texte)."
     max: "[route /unistroke/result] → [unpack 0 s 0. 0. s] ; les boutons passent par le pont (/td/pulse unistroke accept, refuse)."
+
+  - id: "15"
+    slug: 15-points-out
+    file: touchdesigner/15_points_out.py
+    patch: script_points_out
+    group: corps
+    title: Tous les points du squelette et des mains
+    summary: "Les 33 points de la pose et les 21 points de chaque main, x y z à la suite, longueur fixe, à chaque nouvelle donnée ; repère au choix : image corrigée, corps, ou monde 3D (mains recollées aux poignets de la pose)."
+    inputs: DAT pose_results et hand_results.
+    chop: "1 échantillon : pvalid lvalid rvalid, puis p<i>x p<i>y p<i>z, l<i>x …, r<i>x … (228 canaux)."
+    osc:
+      - addr: /points/pose
+        dat: oscout2
+        rate: donnee
+        n: 133
+        values:
+          - [1, valid, "1 si la pose est là"]
+          - [99, x0 y0 z0 … x32 y32 z32, "33 points dans l'ordre de MediaPipe (nose … right_foot_index)"]
+          - [33, vis0 … vis32, "visibilité de chaque point (option, à la fin)"]
+      - addr: /points/hand/l
+        dat: oscout2
+        rate: donnee
+        n: 65
+        values:
+          - [1, valid, "1 si la main gauche est là (sinon des zéros)"]
+          - [63, x0 y0 z0 … x20 y20 z20, "21 points (wrist … pinky_tip)"]
+          - [1, score, "score de la main (option, à la fin)"]
+      - addr: /points/hand/r
+        dat: oscout2
+        rate: donnee
+        n: 65
+        values:
+          - [1, valid, "main droite"]
+          - [63, x0 y0 z0 … x20 y20 z20, "21 points"]
+          - [1, score, "score de la main (option)"]
+    notes:
+      - "Format unique au choix : /points/all = pose, main gauche, main droite à la suite (263 valeurs, 228 sans visibilité ni scores)."
+      - "Indices : x du point i = 1 + 3i, y = 2 + 3i, z = 3 + 3i ; visibilité du point i de la pose = 100 + i."
+      - "Lissage One Euro en option (désactivé par défaut). Garder le script actif avec un CHOP Execute."
+    max: "[route /points/pose /points/hand/l /points/hand/r] → [zl slice 1] (valid) → [zl group 3] (un point à la fois)."
 
   - id: "11"
     slug: 11-virtual-imu
