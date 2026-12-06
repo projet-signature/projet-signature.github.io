@@ -75,7 +75,7 @@ scripts:
     file: touchdesigner/01_pose_image.py
     slug: 01-pose-image
     intro: "Les 33 points de la pose en coordonnées image corrigées. Pas de réglage dans le panneau pour l'instant : le seul réglage est en tête du code."
-    provisoire: "Version du dépôt, provisoire : dans la version de travail, le script n'a pas encore de paramètres exposés à Max (l'interface l'affiche en grisé). Le tableau ci-dessous est lu dans les réglages en tête du code."
+    provisoire: "Provisoire : le script n'a pas encore de paramètres exposés à Max (l'interface l'affiche en grisé). Le tableau ci-dessous est lu dans les réglages en tête du code."
     params:
       source:
         quoi: "Chemin du DAT pose_results du composant MediaPipe."
@@ -95,7 +95,7 @@ scripts:
         confirmer: true
       mirrorx:
         quoi: "Miroir de x dans le repère du corps : la droite de la personne passe à gauche."
-        regler: "Coupé (0) dans la version de travail, réglage validé en test ; la valeur par défaut du code est encore 1. Ne plus le changer une fois des postures enregistrées."
+        regler: "Coupé (0) : réglage validé en test ; la valeur par défaut du code est encore 1. Ne plus le changer une fois des postures enregistrées."
         ref: 0
       oscsend:
         quoi: "Envoie /body : les 33 points (x, y, z, visibilité), l'échelle et torso_ok (134 valeurs)."
@@ -232,7 +232,7 @@ scripts:
     file: touchdesigner/07_hands_open.py
     slug: 07-hands-open
     intro: "Ouverture de chaque main (0 poing → 1 main ouverte), état fermé/ouvert avec hystérésis, distance entre les auriculaires."
-    provisoire: "Version du dépôt, provisoire : ni la version de travail ni le dépôt n'ont encore ces réglages dans le panneau ; ils sont en tête du code (lus ci-dessous). Ils passeront dans le panneau, et donc dans l'interface Max, quand le script sera mis aux conventions des autres."
+    provisoire: "Provisoire : ces réglages ne sont pas encore dans le panneau du script ; ils sont en tête du code (lus ci-dessous). Ils passeront dans le panneau, et donc dans l'interface Max, quand le script sera mis aux conventions des autres."
     params:
       source:
         quoi: "Chemin du DAT hand_results."
@@ -529,7 +529,7 @@ scripts:
         quoi: "Mains : confiance minimale pour détecter une nouvelle main dans l'image (la recherche complète, quand aucune main n'est suivie)."
         regler: "Plus bas = les mains sont trouvées plus vite et dans de moins bonnes conditions, mais des mains fantômes apparaissent."
         ref: "0,3 à 0,5"
-        tests: "La version de travail est à 0,1 : à remonter entre 0,3 et 0,5 (ETAT §7)."
+        tests: "À 0,1, des mains fantômes apparaissent : remonter entre 0,3 et 0,5."
       hpresconf:
         quoi: "Mains : confiance minimale que la main est encore là ; en dessous, MediaPipe la considère comme perdue et relance une détection."
         ref: "0,3 à 0,5"
@@ -571,7 +571,7 @@ scripts:
       jsonpath:
         quoi: "Fichier où écrire le schéma en JSON ; vide = bridge_schema.json dans le dossier du projet TouchDesigner."
       writejson:
-        quoi: "Bouton : écrit le schéma (scripts, paramètres, pages, plages, valeurs actuelles) dans le fichier JSON. C'est la source de cette page pour les valeurs de la version de travail."
+        quoi: "Bouton : écrit le schéma (scripts, paramètres, pages, plages, valeurs actuelles) dans le fichier JSON. C'est là qu'on lit les valeurs actuelles de tous les scripts."
       inspect:
         quoi: "Nom d'un opérateur dont on veut connaître les paramètres (pour remplir bridge_extra)."
       inspectgo:
@@ -685,7 +685,7 @@ scripts:
         regler: "Couper si deux gestes ne diffèrent que par leur orientation (par exemple une ligne vers le haut et vers la droite)."
       reject:
         quoi: "Score minimal : sous ce score, le résultat est « unknown ». Le score n'est pas une probabilité : un bon tracé donne 0,90 à 0,95."
-        tests: "≈ 0,88 retenu (ETAT §5)."
+        tests: "≈ 0,88 retenu."
       minmargin:
         quoi: "Écart minimal entre le premier et le deuxième geste : en dessous, le résultat est « ambiguous »."
         tests: "≈ 0,05 retenu."

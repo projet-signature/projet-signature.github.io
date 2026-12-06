@@ -349,7 +349,7 @@ def scripts_index(spec):
             f'Une fiche par script : ce qu\'il envoie, ses entrées et sorties, ses réglages.</p></div>'
             + scope('signature-scripts', H=120, label='') + f'<section class="s" style="padding-top:48px"><div class="groups">{cells}</div></section>'
             + f'<section class="s"><h2>Ce que chaque script envoie</h2>'
-              f'<p style="color:var(--mut)">Cliquer sur un script pour le détail des valeurs. Le port est celui de la version de travail.</p>'
+              f'<p style="color:var(--mut)">Cliquer sur un script pour le détail des valeurs. Le port est celui du patch.</p>'
               f'{overview(spec, 0)}</section>')
     write('scripts/index.html', shell('Scripts · SigNature', 1, 'scripts', body))
 
@@ -365,7 +365,7 @@ def osc_index(spec):
             blocks = ('<div class="notes"><div class="note"><span class="k">/text &lt;info&gt;</span><div><p>Écrit dans <code>table1</code> et affiché dans <code>text5</code> '
                       '(nom de posture reconnue, ou toute autre information). Toute autre adresse reçue est aussi écrite dans <code>table1</code>.</p></div></div></div>')
         if dat == 'oscout1':
-            blocks = ('<div class="notes"><div class="note"><span class="k">Ancienne chaîne</span><div><p>Encore présente dans la version de travail : '
+            blocks = ('<div class="notes"><div class="note"><span class="k">Ancienne chaîne</span><div><p>Encore présente dans le patch : '
                       '<code>/p2:hand_distance</code>, <code>/l_w:x</code>… (à 0), <code>/pinkys_distance</code>, <code>/h1:open_closed_status</code>… (doublons du 07). '
                       'À ne plus utiliser.</p></div></div></div>')
         out += f'<section class="s" id="{dat}"><h2>Port {info["port"]} <span style="color:var(--mut)">· {esc(dat)}</span></h2><p style="color:var(--mut)">{esc(info["role"])}</p>{blocks}</section>'
@@ -736,6 +736,26 @@ def _marks(h, marks):
 
 SLUG_ALIAS = {}
 
+# archives à télécharger : seulement les fichiers listés (jamais les versions numérotées ni les réglages de la machine)
+DOWNLOADS = {
+    'vimu-sampler': ('max/vimu-sampler', ['vimu-sampler-mono.maxpat', 'vimu-sampler-multi.maxpat', 'vimu_panel.js',
+                                          'vimu_panel3.js', 'vimu-voix.maxpat', 'presets/vimu_presets_defaut.json', 'LISEZMOI.md']),
+    'td-params': ('max/td-params', ['sig_tdparams.maxpat', 'sig_tdparams.js', 'presets/sig_presets_defaut.json', 'LISEZMOI.md']),
+}
+
+def make_downloads():
+    import zipfile
+    for name, (base, files) in DOWNLOADS.items():
+        out = OUT / 'telechargements' / f'{name}.zip'
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in files:
+                src = ROOT / base / f
+                if not src.exists():
+                    WARN.append(f'téléchargement {name} : fichier absent {base}/{f}')
+                    continue
+                z.write(src, f'{name}/{f}')
+
 def main():
     global LOGO
     LOGO = logo_svg()
@@ -743,6 +763,7 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     shutil.copytree(ASSETS, OUT / 'assets')
+    make_downloads()
     if (ROOT / 'site' / 'images').exists():
         shutil.copytree(ROOT / 'site' / 'images', OUT / 'images')
     by_slug = {s['slug']: s for s in spec['scripts']}

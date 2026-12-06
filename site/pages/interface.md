@@ -5,7 +5,7 @@ Régler les gestes depuis Max. Cette page explique l'écran, les gestes de base 
 ## En deux minutes
 
 1. Dans TouchDesigner, le projet est ouvert et la caméra vous voit.
-2. Dans Max, ouvrir `sig_tdparams.maxpat` (dossier `max/td-params`).
+2. Dans Max, ouvrir `sig_tdparams.maxpat` ([télécharger td-params.zip](../telechargements/td-params.zip), puis ouvrir le patch depuis le dossier décompressé).
 3. En haut à droite, le **voyant est vert** et l'on lit **OK** : tout est relié. Rouge ou « TD ABSENT » : TouchDesigner ne répond pas (voir [Si rien ne s'affiche](#si-rien-ne-saffiche)).
 4. À gauche, cliquer sur un script (par exemple `head_ypr`, la tête), puis sur un onglet (Seuils).
 5. Glisser sur une barre : le réglage change aussitôt dans TouchDesigner.

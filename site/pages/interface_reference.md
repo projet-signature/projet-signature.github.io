@@ -47,7 +47,7 @@ Les boutons du panneau : **Publier le schéma vers Max** (comme RELIRE dans l'in
 ### Dans Max
 
 1. Installer le package **spat5** (objets `spat5.osc.udpreceive`, `spat5.osc.udpsend`, `spat5.osc.iter`).
-2. Ouvrir `max/td-params/sig_tdparams.maxpat` **depuis son dossier** : il trouve `sig_tdparams.js` à côté de lui, et range les presets dans `presets/`.
+2. [Télécharger td-params.zip](../../telechargements/td-params.zip) (ou le dossier `max/td-params` du dépôt), le décompresser, puis ouvrir `sig_tdparams.maxpat` **depuis son dossier** : il trouve `sig_tdparams.js` à côté de lui, et range les presets dans `presets/`.
 3. **Un seul patch à la fois** : le port 10306 ne peut être écouté que par un seul objet. Un second patch ouvert ne reçoit rien.
 
 La chaîne dans le patch :
@@ -312,6 +312,6 @@ Drapeaux : `p` = entre dans les presets, `l` = verrouillé d'office, `r` = lectu
 
 ## Référence des paramètres {#reference-des-parametres}
 
-Une page par script, sous son alias. Pour chaque paramètre : son libellé, son nom dans les messages Max, sa valeur par défaut et sa plage (lues dans le code), ce qu'il fait, quand et dans quel sens le changer, et ce que les tests ont montré. Les valeurs par défaut sont celles du code ; les valeurs de la version de travail peuvent différer (les presets les gardent).
+Une page par script, sous son alias. Pour chaque paramètre : son libellé, son nom dans les messages Max, sa valeur par défaut et sa plage (lues dans le code), ce qu'il fait, quand et dans quel sens le changer, et ce que les tests ont montré. Les valeurs par défaut sont celles du code ; les valeurs réglées dans le patch peuvent différer (les presets les gardent).
 
 <!-- parametres -->

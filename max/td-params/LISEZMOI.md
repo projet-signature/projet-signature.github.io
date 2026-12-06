@@ -6,7 +6,7 @@ Interface Max (`[v8ui]`) qui lit automatiquement les paramètres des scripts Tou
 
 | Fichier | Rôle |
 |---|---|
-| `sig_tdparams.maxpat` | le patch à ouvrir (copie de la version de travail `sig_tdparams_05.maxpat`) |
+| `sig_tdparams.maxpat` | le patch à ouvrir |
 | `sig_tdparams.js` | l'interface (`[v8ui]`, Max 9) |
 | `presets/sig_presets_<nom>.json` | les presets, un fichier par pièce (`defaut` au départ) |
 | `sig_tdparams_config.json` | créé au premier lancement : dernier fichier de presets, thème, luminosité, glow, verrous, dernière page affichée (hors du dépôt) |

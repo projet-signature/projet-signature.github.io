@@ -4,7 +4,7 @@ Les fichiers du vimu-sampler, ce qu'il reçoit de TouchDesigner, les messages ac
 
 ## Fichiers
 
-Dossier [max/vimu-sampler](https://github.com/projet-signature/projet-signature.github.io/tree/main/max/vimu-sampler) du dépôt.
+**[Télécharger vimu-sampler.zip](../../../telechargements/vimu-sampler.zip)** (les patchs, les panneaux, `vimu-voix.maxpat`, la pièce `defaut` et le LISEZMOI), ou chaque fichier dans le dossier [max/vimu-sampler](https://github.com/projet-signature/projet-signature.github.io/tree/main/max/vimu-sampler) du dépôt.
 
 | Fichier | Rôle |
 |---|---|

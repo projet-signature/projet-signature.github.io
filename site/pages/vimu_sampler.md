@@ -13,14 +13,14 @@ Les deux se jouent de la même façon ; la version grilles ajoute la page GRILLE
 
 ## Ce qu'il faut
 
-- Max 9, et les fichiers du dossier [max/vimu-sampler](https://github.com/projet-signature/projet-signature.github.io/tree/main/max/vimu-sampler) du dépôt, **tous dans le même dossier** : le patch choisi, son panneau (`vimu_panel.js` pour mono, `vimu_panel3.js` pour grilles), `vimu-voix.maxpat` et le dossier `presets/`.
+- Max 9, et le vimu-sampler : **[télécharger vimu-sampler.zip](../../telechargements/vimu-sampler.zip)**, puis le décompresser où l'on veut. Garder ensemble tous les fichiers du dossier : les deux patchs, leurs panneaux (`vimu_panel.js` pour mono, `vimu_panel3.js` pour grilles), `vimu-voix.maxpat` et le dossier `presets/`.
 - Dans TouchDesigner, le script [Capteurs virtuels](../../scripts/11-virtual-imu/index.html) qui envoie `/vimu/l_palm`, `/vimu/r_palm`… Pour les grilles, en plus, le [Repère du tronc 3D](../../scripts/03-body3d-feat/index.html) (`/body3d/feat`).
 - Dans Max, le patch de réception OSC qui fait suivre ces messages sur `[s vimu_l_palm]`, `[s vimu_r_palm]` (et `vimu_l_index`, `vimu_r_index`), et pour les grilles `/body3d/feat` sur `[s vimu_body3d]`.
 - Des sons : un ou plusieurs dossiers.
 
 ## Démarrer
 
-1. Ouvrir le patch.
+1. Ouvrir le patch depuis le dossier décompressé : `vimu-sampler-mono.maxpat` ou `vimu-sampler-multi.maxpat`.
 2. **Glisser un dossier de sons** sur le cadre, à gauche du panneau. Il entre dans la banque de la pièce et se charge.
 3. Pour chaque main, choisir le **mode** (les gros boutons en tête de colonne : BOUTON, ARCHET, DÉCLENCH.) et le **SON**.
 4. Jouer, régler, puis **SAUVER** un preset.
