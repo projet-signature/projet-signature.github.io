@@ -102,6 +102,7 @@ scripts:
     notes:
       - "Repère : X vers la gauche de la personne, Y vers le haut le long du buste, Z vers l'avant."
       - "Garder un CHOP Execute sur ce script : sans lui, /body3d/feat ne part plus quand son viewer n'est pas affiché."
+    max: "[vimu-sampler, version grilles](../../patch/vimu-sampler/index.html#grilles) : la position des poignets (12-17) et valid (24) choisissent le son de la case visée (`/body3d/feat` par `[s vimu_body3d]`)."
 
   - id: "04"
     slug: 04-body3d-axes
@@ -527,7 +528,7 @@ scripts:
     notes:
       - "ID par défaut : 11 12 21 22 (l_palm l_index r_palm r_index). Capteurs : l_palm, l_index, r_palm, r_index."
       - "À vérifier avec de vraies données : bruit au repos, sens des axes, 1 g au repos."
-    max: "vimu-sampler : [route /vimu/l_palm /vimu/r_palm]."
+    max: "[vimu-sampler](../../patch/vimu-sampler/index.html) : chaque main joue un son avec la rotation de sa paume ou de son index (`/vimu/l_palm`, `/vimu/r_palm`… par `[s vimu_l_palm]`…). Il lit la rotation (14), l'enveloppe (15), la main fermée (18) et valid (21)."
 
   - id: v1
     slug: frappes-bras-v1

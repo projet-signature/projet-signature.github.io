@@ -35,3 +35,16 @@ max/td-params/.test_ecriture
 
 # Dossier de sorties de Claude
 Claude outputs/
+
+# vimu-sampler : réglages de la machine (lieux de sons, état) et copies de presets
+max/vimu-sampler/vimu_panel_config.json
+max/vimu-sampler/presets/*copy*.json
+
+# Journal de travail de Gilbert : résumés des conversations et consignes pour Claude
+resumes/
+CLAUDE.md
+# vimu-sampler : version précédente (04) et essais, gardés dans la copie locale, non publiés (règle du 06.12.2026)
+max/vimu-sampler/vimu-sampler.maxpat
+max/vimu-sampler/vimu-voice.maxpat
+max/vimu-sampler/vimu_voice.js
+max/vimu-sampler/sons_recursif.js

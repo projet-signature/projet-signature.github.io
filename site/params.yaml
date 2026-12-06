@@ -374,8 +374,39 @@ scripts:
   draw_stroke:
     file: touchdesigner/10_draw_stroke.py
     slug: 10-draw-stroke
-    intro: "Tracés pour la reconnaissance unistroke dans Max : poing fermé = début du tracé, main rouverte = fin ; le point suivi est le centre de la paume."
+    intro: "Tracés pour la reconnaissance des figures (dans TouchDesigner par 14_unistroke, ou dans Max par unistroke.js) : un geste de la main commence le tracé, un autre le termine. Trois gestes au choix : poing fermé, main ouverte ou index tendu. Si la main est perdue pendant le tracé, le poignet de la pose prend le relais."
     params:
+      drawmode:
+        quoi: "Le geste qui dessine. Poing fermé : la main se ferme = début, se rouvre = fin. Main ouverte : la main s'ouvre = début, se ferme = fin. Index tendu : index presque droit et les trois autres doigts repliés (pouce libre) = début, index replié ou main ouverte = fin ; le point suivi est alors le bout de l'index (sinon le centre de la paume)."
+        regler: "L'index tendu est souvent mieux suivi que le poing (MediaPipe voit mieux une main dont un doigt dépasse). Ne pas changer de geste au milieu d'une pièce : les modèles enregistrés ne dépendent pas du geste, mais le point suivi change (paume ou bout de l'index)."
+      openrel:
+        quoi: "Fin du tracé aussi quand l'ouverture change de cette quantité par rapport à sa valeur au début (en poing fermé : la main se rouvre d'autant ; en main ouverte : elle se referme d'autant), même sans franchir le seuil. 0 = seulement le seuil."
+        regler: "Utile quand la main ne s'ouvre jamais assez pour franchir « Ouverte au-dessus de ». Baisser si les tracés se terminent trop tard ; monter si un relâchement de la main pendant le tracé le coupe."
+      indexmax:
+        quoi: "Index tendu : pliure maximale de l'index (somme des angles de ses articulations, en degrés) pour qu'il compte comme tendu."
+        regler: "Monter si l'index tendu n'est pas reconnu (canal ibend de la sortie CHOP : pliure mesurée) ; baisser si un index à demi plié commence des tracés."
+      othersmin:
+        quoi: "Index tendu : pliure minimale des trois autres doigts (celui qui est le moins plié compte, en degrés) pour qu'ils comptent comme repliés."
+        regler: "Baisser si le geste n'est pas reconnu parce qu'un doigt se replie mal (canal obend : pliure mesurée) ; monter si une main ouverte avec l'index en avant commence des tracés."
+      maxdur:
+        quoi: "Durée maximale d'un tracé : au-delà, il est annulé (/draw/cancel, raison « long »). 0 = aucune limite."
+        regler: "Évite qu'un tracé oublié (la main reste fermée) dure indéfiniment."
+      verbose:
+        quoi: "Imprime dans le Textport chaque tracé accepté ou annulé, avec la raison (perte, court, petit, long)."
+        regler: "Utile pour régler ; couper en concert."
+      posefallback:
+        quoi: "Quand la main est perdue pendant un tracé, le poignet de la pose (décalé pour rester sur la paume) prend le relais jusqu'au retour de la main."
+        regler: "Laisser actif : la main se perd souvent dans les gestes rapides. Sans relais, une perte plus longue que la tolérance annule le tracé."
+      relaymax:
+        quoi: "Durée maximale du relais par le poignet de la pose : si la main ne revient pas dans ce temps, le tracé est annulé (raison « perte »). Un vrai geste se termine main ouverte et visible."
+      posevis:
+        quoi: "Visibilité minimale du poignet de la pose pour servir de relais et de verrou."
+      locklabel:
+        quoi: "Pendant un tracé, n'accepte que la main dont le poignet reste proche du poignet de la pose choisi au début. Corrige les erreurs d'étiquette de MediaPipe (la main gauche prise pour la droite pendant un instant)."
+        regler: "Laisser actif, surtout avec « Les deux » mains."
+      maxjump:
+        quoi: "Saut maximal du point suivi d'une image à l'autre (en largeur d'image) : un saut plus grand est ignoré (le relais prend la suite) ; après trois sauts de suite, la nouvelle position est admise. 0 = aucun contrôle."
+        regler: "Baisser si des pointes parasites apparaissent dans les tracés ; monter si des gestes très rapides sont hachés."
       hand:
         quoi: "Main qui dessine : droite, gauche, ou les deux (chacune son tracé, côté 0 = gauche, 1 = droite)."
       frame:
@@ -416,7 +447,7 @@ scripts:
   vimu:
     file: touchdesigner/11_virtual_imu.py
     slug: 11-virtual-imu
-    intro: "Quatre capteurs virtuels (paume et index, deux mains), comme des centrales inertielles : vitesse, accélération, gyroscope, enveloppe et indice de rotation, déclenchement ; au format R-IoT (BITalino) et en valeurs directes."
+    intro: "Quatre capteurs virtuels (paume et index, deux mains), comme des centrales inertielles : vitesse, accélération, gyroscope, enveloppe et indice de rotation, déclenchement ; au format R-IoT (BITalino) et en valeurs directes. Le [vimu-sampler](../../../patch/vimu-sampler/index.html) les utilise pour jouer des sons."
     params:
       minvis:
         quoi: "Visibilité minimale du poignet (pose), qui donne la position du capteur."
@@ -563,3 +594,157 @@ scripts:
         quoi: "Intervalle de surveillance des valeurs : ce qui change dans TouchDesigner (à la souris, par un autre script) est renvoyé à Max à ce rythme."
       timeout:
         quoi: "Sans message de Max pendant ce temps, le pont considère Max comme absent (canal connected = 0)."
+
+  unistroke:
+    file: touchdesigner/14_unistroke.py
+    slug: 14-unistroke
+    kind: panneau
+    intro: "Reconnaissance des figures tracées par 10_draw_stroke, dans TouchDesigner (même calcul que unistroke.js dans Max) : modèles par pièce, apprentissage avec file d'attente, gestes actifs, lexique, export pour FluCoMa."
+    provisoire: "Ce script n'a pas encore d'alias dans la table bridge_alias du pont : ses réglages se font dans son panneau, dans TouchDesigner. Pour les régler depuis l'interface Max, ajouter l'alias unistroke dans bridge_alias (les noms ci-dessous deviendront /unistroke/<nom>)."
+    params:
+      drawop:
+        quoi: "Le Script CHOP de 10_draw_stroke dont les tracés sont reconnus (lus dans sa mémoire)."
+      side:
+        quoi: "Tracés reconnus : des deux mains, ou d'une seule."
+        regler: "Pour jouer des deux mains, choisir « Les deux » ici et dans draw_stroke."
+      piece:
+        quoi: "Nom de la pièce : ses modèles sont dans <dossier>/<pièce>.json, enregistrés à chaque changement."
+      folder:
+        quoi: "Dossier des pièces (relatif au projet TouchDesigner, ou chemin complet). Le lexique est dans son sous-dossier lexique/."
+      active:
+        quoi: "Gestes reconnus, noms séparés par des espaces (vide ou * = tous). Les autres modèles restent dans la pièce mais ne sont pas proposés."
+        regler: "Sert à changer de vocabulaire en cours de pièce (par exemple, après « un », Max active « deux trois »)."
+      known:
+        quoi: "Liste des gestes de la pièce chargée (lecture seule)."
+      lexicon:
+        quoi: "Liste des gestes disponibles dans le lexique (lecture seule)."
+      reload:
+        quoi: "Bouton : relit le fichier de la pièce."
+      save:
+        quoi: "Bouton : enregistre la pièce (déjà fait à chaque changement)."
+      saveas:
+        quoi: "Nom d'une nouvelle pièce pour « Enregistrer sous »."
+      saveasreplace:
+        quoi: "Autorise « Enregistrer sous » à remplacer une pièce qui existe déjà."
+      saveasgo:
+        quoi: "Bouton : enregistre les modèles sous le nouveau nom de pièce."
+      printmodels:
+        quoi: "Bouton : imprime les modèles (gestes et nombre d'exemples) dans le Textport."
+      name:
+        quoi: "Nom du geste sous lequel les tracés sont appris (sans espace)."
+      learnmode:
+        quoi: "Non : reconnaissance seule. À valider : chaque tracé accepté entre dans une file d'attente, puis Accepter l'apprend sous le nom en cours ou Refuser le jette. Tout apprendre : chaque tracé est appris sans validation."
+        regler: "« À valider » pour enregistrer pendant que la vidéo continue, sans rien écraser ; revenir à « Non » pour jouer."
+      queuecount:
+        quoi: "Nombre de tracés en attente dans la file (lecture seule)."
+      accept:
+        quoi: "Bouton : apprend le plus ancien tracé en attente, sous le nom en cours."
+      refuse:
+        quoi: "Bouton : jette le plus ancien tracé en attente."
+      acceptall:
+        quoi: "Bouton : apprend tous les tracés en attente."
+      clearqueue:
+        quoi: "Bouton : vide la file d'attente."
+      learn:
+        quoi: "Bouton : apprend le dernier tracé, sous le nom en cours."
+      undo:
+        quoi: "Bouton : retire le dernier modèle appris."
+      forget:
+        quoi: "Bouton : retire de la pièce le geste du nom en cours, avec tous ses exemples."
+      newname:
+        quoi: "Nouveau nom pour « Renommer »."
+      rename:
+        quoi: "Bouton : renomme le geste du nom en cours ; si le nouveau nom existe, les deux gestes sont réunis."
+      allowclear:
+        quoi: "Sécurité : « Tout effacer » ne fait rien tant que cette case n'est pas cochée."
+      clear:
+        quoi: "Bouton : efface tous les modèles de la pièce (si « Autoriser » est coché)."
+      queuemax:
+        quoi: "Nombre maximal de tracés gardés dans la file d'attente ; au-delà, les plus anciens sont jetés."
+      exportname:
+        quoi: "Nom sous lequel le geste en cours est exporté dans le lexique (vide = même nom)."
+      exportreplace:
+        quoi: "Autorise l'export à remplacer un geste du même nom dans le lexique."
+      exportlex:
+        quoi: "Bouton : exporte le geste en cours vers le lexique (lexique/<geste>.json)."
+      addnames:
+        quoi: "Gestes du lexique à ajouter à la pièce, noms séparés par des espaces."
+      addlex:
+        quoi: "Bouton : ajoute ces gestes du lexique à la pièce."
+      importfile:
+        quoi: "Fichier à importer : nom d'une pièce du dossier, d'un geste du lexique, ou chemin complet (y compris un fichier écrit par unistroke.js dans Max)."
+      importmode:
+        quoi: "Fusionner avec les modèles actuels, ou les remplacer."
+      import:
+        quoi: "Bouton : importe le fichier."
+      npoints:
+        quoi: "Nombre de points auxquels chaque tracé est rééchantillonné avant la comparaison."
+        regler: "32 suffit ; 48 à 64 pour des figures complexes. Plus n'apporte rien à 25 images par seconde. Les points bruts sont gardés : on peut le changer après coup."
+      rotate:
+        quoi: "Insensible à la rotation : une figure tournée (jusqu'à ±45°) est reconnue comme la même."
+        regler: "Couper si deux gestes ne diffèrent que par leur orientation (par exemple une ligne vers le haut et vers la droite)."
+      reject:
+        quoi: "Score minimal : sous ce score, le résultat est « unknown ». Le score n'est pas une probabilité : un bon tracé donne 0,90 à 0,95."
+        tests: "≈ 0,88 retenu (ETAT §5)."
+      minmargin:
+        quoi: "Écart minimal entre le premier et le deuxième geste : en dessous, le résultat est « ambiguous »."
+        tests: "≈ 0,05 retenu."
+      strictframe:
+        quoi: "Ignore les modèles enregistrés avec un autre repère (image ou corps) ou un autre miroir que les réglages actuels de draw_stroke : ils ne se comparent pas."
+      augment:
+        quoi: "Export FluCoMa : nombre de variantes fabriquées par modèle (rotation, étirement, bruit, rognage), pour entraîner un classifieur avec plus d'exemples."
+      augangle:
+        quoi: "Export FluCoMa : rotation maximale des variantes (°)."
+      augscale:
+        quoi: "Export FluCoMa : étirement maximal des variantes (fraction)."
+      augnoise:
+        quoi: "Export FluCoMa : bruit ajouté aux points des variantes."
+      augtrim:
+        quoi: "Export FluCoMa : part du début et de la fin rognée au hasard dans les variantes."
+      exportds:
+        quoi: "Bouton : écrit un dataset et ses étiquettes au format de fluid.dataset~ et fluid.labelset~."
+      oscsend:
+        quoi: "Envoie les résultats vers Max (/unistroke/result, /top, /learned, /models, /queue, /known, /active, /lexicon)."
+      sendstroke:
+        quoi: "Envoie aussi le tracé avec le résultat (/unistroke/stroke : côté, nom, score, points dans le repère du tracé)."
+      sendvector:
+        quoi: "Envoie le vecteur normalisé du tracé (/unistroke/vector), pour un classifieur FluCoMa."
+      addr:
+        quoi: "Préfixe des adresses OSC (/unistroke)."
+      printnames:
+        quoi: "Bouton : imprime les formats OSC dans le Textport."
+      holdtime:
+        quoi: "Durée pendant laquelle le dernier tracé reste affiché dans la vue (vue_unistroke)."
+
+  points_out:
+    file: touchdesigner/15_points_out.py
+    slug: 15-points-out
+    kind: panneau
+    intro: "Tous les points du squelette (33) et des deux mains (21 + 21) dans un format fixe, à chaque nouvelle donnée de MediaPipe : pour envoyer le corps entier à un autre logiciel (vidéo, autre TouchDesigner…)."
+    provisoire: "Ce script n'a pas encore d'alias dans la table bridge_alias du pont : ses réglages se font dans son panneau, dans TouchDesigner. Pour les régler depuis l'interface Max, ajouter un alias (par exemple points_out) dans bridge_alias."
+    params:
+      minscore:
+        quoi: "Score minimal d'une main (handedness) ; en dessous, la main est envoyée comme absente (valid = 0, des zéros)."
+      space:
+        quoi: "Repère des coordonnées. Image corrigée : x de 0 à 1, y vers le haut de 0 à 0,5625, z relatif de MediaPipe. Corps : origine au centre du tronc, unité = taille du tronc. Monde 3D : en mètres, centré sur les hanches ; chaque main est placée au poignet de la pose."
+        regler: "Image pour superposer à la vidéo ; Corps pour des valeurs indépendantes de la place dans l'image ; Monde pour de la 3D."
+      mirrorx:
+        quoi: "Miroir de x, dans les trois repères."
+      smooth:
+        quoi: "Lissage One Euro de chaque coordonnée, selon le temps réel entre deux données. Coupé par défaut : les points partent bruts."
+      mincutoff:
+        quoi: "One Euro : coupure au repos (Hz). Plus bas = plus lisse à l'arrêt, plus de retard sur les mouvements lents."
+      beta:
+        quoi: "One Euro : réactivité aux gestes rapides."
+      dcutoff:
+        quoi: "One Euro : coupure du filtre de la vitesse (Hz), qui décide quand le lissage se relâche. 1 Hz convient presque toujours."
+      oscsend:
+        quoi: "Envoie les points en OSC."
+      format:
+        quoi: "Séparé : /points/pose, /points/hand/l, /points/hand/r. Unique : /points/all, tout à la suite (228 valeurs, ou 263 avec visibilités et scores)."
+      sendvis:
+        quoi: "Ajoute à la fin la visibilité des 33 points de la pose et le score de chaque main."
+      addr:
+        quoi: "Préfixe des adresses OSC (/points)."
+      printnames:
+        quoi: "Bouton : imprime les formats OSC et l'ordre des points dans le Textport."

@@ -133,7 +133,7 @@ def read_params(path):
         return []
     out, page, var = [], '', {}
     KIND = {'_float': 'nombre', '_int': 'entier', '_toggle': 'case', '_str': 'texte', '_menu': 'menu',
-            '_dat': 'DAT', '_chop': 'CHOP'}
+            '_dat': 'DAT', '_chop': 'CHOP', '_op': 'opérateur'}
     APP = {'appendFloat': 'nombre', 'appendInt': 'entier', 'appendToggle': 'case', 'appendStr': 'texte',
            'appendMenu': 'menu', 'appendDAT': 'DAT', 'appendCHOP': 'CHOP', 'appendOP': 'opérateur',
            'appendPulse': 'bouton', 'appendTOP': 'TOP', 'appendCOMP': 'COMP', 'appendXY': 'nombres', 'appendRGB': 'couleur'}
@@ -258,7 +258,8 @@ def script_page(s, ports, by_slug):
             f'<div class="note"><span class="k">Entrées</span><div><p>{mdi(s["inputs"])}</p></div></div>'
             f'<div class="note"><span class="k">Sorties CHOP</span><div><p>{mdi(s["chop"])}</p></div></div></div></section>'
             f'<section class="s"><h2>Réglages</h2>{params_table(params)}'
-            + ''.join(f'<p><a href="../../interface/{a if a in GUIDE_ALIASES else "reference/" + a}/index.html">Régler depuis Max ({esc(a)}) →</a></p>' for a in SLUG_ALIAS.get(s['slug'], []))
+            + ''.join(f'<p><a href="../../interface/{a if a in GUIDE_ALIASES else "reference/" + a}/index.html">'
+                      + ('Le sens de chaque réglage' if a in PANNEAU_ALIASES else 'Régler depuis Max') + f' ({esc(a)}) →</a></p>' for a in SLUG_ALIAS.get(s['slug'], []))
             + f'<p style="font-size:14px;color:var(--mut)">Lu dans le code du script (panneau de paramètres, après Setup Parameters).</p></section>'
             + (f'<section class="s"><h2>Notes</h2><div class="notes">{notes}</div></section>' if notes else ''))
     write(f'scripts/{s["slug"]}/index.html', shell(f'{s["id"]} · {s["title"]} · SigNature', 2, 'scripts', body))
@@ -306,7 +307,7 @@ FW_TABS = [('demarrer', 'Démarrer', 'Installer, ouvrir le patch, premier essai,
            ('interface', 'Interface', 'Régler les gestes depuis Max : l\u2019écran, les presets, chaque réglage.'),
            ('conventions', 'Conventions', 'La chaîne, les repères, les mains, le miroir.'),
            ('tests', 'Tests', 'Résultats et réglages retenus.'),
-           ('patch', 'Patch', 'Les zones du patch, travail et distribution.')]
+           ('patch', 'Patch', 'Le patch TouchDesigner et les patchs Max (vimu-sampler).')]
 
 def tabs_html(tabs, r, desc=True):
     cls = ('tabs many' if len(tabs) > 4 else 'tabs') + (' dense' if len(tabs) > 8 else '')
@@ -390,6 +391,7 @@ import json as _json
 
 LOCK_DEFAULT = ('mirrorx', 'swapsides', 'byside')     # comme le pont (00_bridge.py)
 GUIDE_ALIASES = set()
+PANNEAU_ALIASES = set()
 REF_PAGES = []
 NOT_IN_MAX = ('DAT', 'CHOP', 'COMP', 'TOP', 'opérateur')
 WARN = []
@@ -484,7 +486,7 @@ def explain(P, alias, name):
     out.update(e or {})
     return out
 
-def param_block(alias, d, x, td=False):
+def param_block(alias, d, x, td=False, tdtag='panneau du pont'):
     f = par_flags(d)
     if td:
         f = {'max': False, 'p': False, 'l': False}
@@ -493,7 +495,7 @@ def param_block(alias, d, x, td=False):
     if d['kind'] == 'constante':
         tags.append('en tête du code')
     elif td:
-        tags.append('panneau du pont')
+        tags.append(tdtag)
     elif not f['max']:
         tags.append('pas dans l’interface Max')
     else:
@@ -504,7 +506,7 @@ def param_block(alias, d, x, td=False):
         if d['kind'] == 'bouton':
             tags.append('bouton')
     facts = []
-    if d['kind'] not in ('bouton',):
+    if d['kind'] not in ('bouton',) and name != 'version':      # pas de numéro de version sur le site
         dv = d['default'] if d['default'] not in ('', None) else '—'
         facts.append(f'défaut <b>{esc(_fmt(dv))}</b>')
     if d['range']:
@@ -570,6 +572,8 @@ def interface_params(spec):
         params, how = params_of(entry)
         if entry.get('slug'):
             slug_alias.setdefault(entry['slug'], []).append(alias)
+        if entry.get('kind') == 'panneau':
+            PANNEAU_ALIASES.add(alias)
         names = {str(d['name']).lower() for d in params}
         # contrôles : paramètres sans explication, explications orphelines
         for d in params:
@@ -585,6 +589,8 @@ def interface_params(spec):
             meta.append(f'<span>paramètres natifs de {esc(entry.get("op", ""))}</span>')
         elif entry.get('kind') == 'td':
             meta.append('<span>panneau du pont, dans TouchDesigner</span>')
+        elif entry.get('kind') == 'panneau':
+            meta.append('<span>panneau du script, dans TouchDesigner</span>')
         if s:
             meta.append(f'<a href="../../../scripts/{s["slug"]}/index.html">fiche {esc(s["id"])} · {esc(s["title"])}</a>')
         if alias in GUIDE_ALIASES:
@@ -603,11 +609,12 @@ def interface_params(spec):
                     sec += '</section>'
                 cur = d['page']
                 sec += f'<section class="s"><h2>{"Page " if how != "tete" else ""}{esc(cur)}</h2>'
-            sec += param_block(alias, d, explain(P, alias, str(d['name']).lower()), td=entry.get('kind') == 'td')
+            sec += param_block(alias, d, explain(P, alias, str(d['name']).lower()), td=entry.get('kind') in ('td', 'panneau'),
+                               tdtag='panneau du pont' if entry.get('kind') == 'td' else 'panneau du script')
         if cur is not None:
             sec += '</section>'
         body += sec
-        snip = max_snippet(alias, params) if how in ('panneau', 'table') and entry.get('kind') != 'td' else ''
+        snip = max_snippet(alias, params) if how in ('panneau', 'table') and entry.get('kind') not in ('td', 'panneau') else ''
         if snip:
             body += (f'<section class="s"><h2>Extrait Max</h2><p style="color:var(--mut);max-width:62ch">Un message par paramètre réglable '
                      f'(valeurs par défaut du code), relié à <code>[s to_sig_interface]</code>. Copier, puis coller dans un patch Max '
@@ -620,6 +627,8 @@ def interface_params(spec):
                  'tete': 'en tête du code (provisoire)', 'aucun': 'aucun'}[how]
         if entry.get('kind') == 'td':
             state = f'{len(params)} dans le panneau du pont'
+        elif entry.get('kind') == 'panneau':
+            state = f'{len(params)} dans le panneau de TD (pas encore d\u2019alias)'
         rows += (f'<tr><td><a href="{alias}/index.html"><b>{esc(alias)}</b></a></td>'
                  f'<td>{esc(title)}</td><td class="n">{state}</td></tr>')
     for alias, title, body in REF_PAGES:
@@ -746,6 +755,16 @@ def main():
         text_page(p)
     guide_pages(spec)
     text_page('interface_reference', {'parametres': ptable}, out='interface/reference/index.html', depth=2, here='interface', trail=(('Interface', 'interface/index.html'),))
+    for k, (src, out, depth, trail) in {
+            'vimu': ('vimu_sampler', 'patch/vimu-sampler/index.html', 2, (('Patch', 'patch/index.html'),)),
+            'ref': ('vimu_sampler_reference', 'patch/vimu-sampler/reference/index.html', 3,
+                    (('Patch', 'patch/index.html'), ('vimu-sampler', 'patch/vimu-sampler/index.html')))}.items():
+        r = '../' * depth
+        cur = lambda here: ' aria-current="page" style="border-color:var(--ink);color:var(--ink)"' if here == k else ''
+        jump = (f'<nav class="jump" style="margin-top:28px" aria-label="Pages du vimu-sampler">'
+                f'<a href="{r}patch/vimu-sampler/index.html"{cur("vimu")}>vimu-sampler</a>'
+                f'<a href="{r}patch/vimu-sampler/reference/index.html"{cur("ref")}>Référence</a></nav>')
+        text_page(src, out=out, depth=depth, here='patch', trail=trail, head=jump + scope(f'signature-{src}', H=120, label=''))
     text_page('interface', head=scope('signature-interface', ntabs=len(TABS_IF), label='') + tabs_html(TABS_IF, ''))
     for w in WARN:
         print('attention :', w)

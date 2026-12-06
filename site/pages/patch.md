@@ -1,5 +1,7 @@
 # Le patch
 
+Le patch TouchDesigner, et les patchs Max qui jouent avec ce qu'il envoie.
+
 ## Deux versions
 
 - **La version de travail** : complète, rien n'en est supprimé. Les anciennes parties y restent, comme historique.
@@ -23,3 +25,10 @@
 
 - `export_patch` écrit la structure du patch dans `_export/` : c'est ce qui permet d'en vérifier l'état.
 - `archiver` range des blocs d'opérateurs dans un COMP `archives` désactivé (simulation d'abord).
+
+## Patchs Max
+
+| Patch | Ce qu'il fait | Reçoit |
+|---|---|---|
+| [vimu-sampler](vimu-sampler/index.html) | chaque main joue un son avec sa rotation : trois modes, banque de sons, presets ; version mono, ou version à grilles de sons placées devant soi ([référence](vimu-sampler/reference/index.html)) | `/vimu/<capteur>` ([11](../scripts/11-virtual-imu/index.html)), `/body3d/feat` ([03](../scripts/03-body3d-feat/index.html), grilles) |
+| [interface des paramètres](../interface/index.html) (`max/td-params`) | régler les scripts TouchDesigner depuis Max, presets, mode concert | le pont `00_bridge.py` (ports 10305 / 10306) |

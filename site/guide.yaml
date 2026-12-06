@@ -159,15 +159,25 @@ baguette_stroke:
 draw_stroke:
   onglet: "Tracés"
   court: "Dessiner une figure dans l’air."
-  but: "Dessiner dans l'air pour que Max reconnaisse la figure : on ferme le poing pour commencer le tracé, on rouvre la main pour le finir."
+  but: "Dessiner dans l'air une figure à reconnaître : un geste de la main commence le tracé (poing fermé, main ouverte ou index tendu, au choix), un autre le termine."
   essentiels:
+    - [drawmode, "Le geste qui dessine : poing fermé (on ferme pour commencer, on rouvre pour finir), main ouverte (l'inverse), ou index tendu (les autres doigts repliés ; c'est le bout de l'index qui dessine). L'index tendu est souvent le mieux suivi."]
     - [hand, "La main qui dessine : droite, gauche, ou les deux."]
-    - [closet, "En dessous de cette ouverture, la main est fermée : le tracé commence. Monter si le poing n'est pas reconnu."]
-    - [opent, "Au-dessus, la main est ouverte : le tracé se termine. Toujours au-dessus du seuil de fermeture."]
+    - [closet, "En dessous de cette ouverture, la main est fermée (début du tracé en poing fermé, fin en main ouverte). Monter si le poing n'est pas reconnu."]
+    - [opent, "Au-dessus, la main est ouverte. Toujours au-dessus du seuil de fermeture."]
     - [smooth, "Lissage du tracé. Monter si le trait est dentelé ; baisser si les angles s'arrondissent trop."]
     - [mindur, "Un tracé plus court que cette durée est annulé."]
     - [minlen, "Un tracé plus petit que cette longueur est annulé (1 = la taille du buste)."]
   fins:
+    - [openrel, "Le tracé se termine aussi quand la main change assez (se rouvre ou se referme de cette quantité), même sans franchir le seuil. Baisser si les tracés finissent trop tard."]
+    - [indexmax, "Index tendu : jusqu'où l'index peut être plié et compter comme tendu."]
+    - [othersmin, "Index tendu : combien les autres doigts doivent être repliés."]
+    - [maxdur, "Un tracé plus long que cette durée est annulé (0 = pas de limite)."]
+    - [posefallback, "Si la main est perdue pendant le tracé, le poignet prend le relais : le tracé continue."]
+    - [relaymax, "Si la main ne revient pas dans ce temps, le tracé est annulé."]
+    - [posevis, "Le poignet doit être visible au moins à ce point pour prendre le relais."]
+    - [locklabel, "Pendant un tracé, la main ne peut pas être confondue avec l'autre (laisser actif)."]
+    - [maxjump, "Un saut brusque du point est ignoré. Baisser si des pointes parasites apparaissent."]
     - [confirm, "La main doit rester fermée (ou ouverte) ce temps avant que cela compte : évite les coupures."]
     - [trimstart, "Retire le début du tracé (le temps de fermer la main)."]
     - [trimend, "Retire la fin du tracé (le temps d'ouvrir la main). Monter si les tracés finissent par un crochet."]
@@ -175,10 +185,12 @@ draw_stroke:
     - [frame, "Coordonnées du tracé : par rapport au corps (par défaut, indépendantes de la place dans l'image) ou à l'image. Ne pas changer après avoir enregistré des figures."]
     - [minscore, "À quel point MediaPipe doit être sûr qu'il voit une main."]
     - [losstol, "Si la main est perdue plus longtemps pendant un tracé, le tracé est annulé."]
-  ignores: [oscsend, sendlive]
+  ignores: [oscsend, sendlive, verbose]
   symptomes:
     - ["Le tracé ne commence pas en fermant le poing", "Monter « Fermée sous », ou baisser « Flexion du poing »."]
-    - ["Le tracé se coupe tout seul", "Monter « Confirmation », ou « Tolérance de perte »."]
+    - ["Le tracé se coupe tout seul", "Monter « Confirmation », « Durée max du relais », ou baisser « Fin si l'ouverture change de »."]
+    - ["L'index tendu ne commence pas de tracé", "Monter « pliure max de l'index », ou baisser « pliure min des autres doigts »."]
+    - ["Des tracés longs sont annulés", "Monter « Durée max »."]
     - ["Les tracés finissent par un crochet", "Monter « Couper à la fin »."]
     - ["Les petites figures sont annulées", "Baisser « Longueur min » ou « Durée min »."]
   exemple: "/draw_stroke/hand both"
@@ -186,7 +198,7 @@ draw_stroke:
 vimu:
   onglet: "Capteurs"
   court: "Capteurs de mouvement virtuels."
-  but: "Transforme chaque main en capteur de mouvement virtuel (comme un accéléromètre et un gyroscope posés sur la paume et le bout de l'index) : vitesse, accélération, rotation, et un déclenchement sur un geste vif suivi d'un arrêt."
+  but: "Transforme chaque main en capteur de mouvement virtuel (comme un accéléromètre et un gyroscope posés sur la paume et le bout de l'index) : vitesse, accélération, rotation, et un déclenchement sur un geste vif suivi d'un arrêt. Pour jouer des sons avec, voir le [vimu-sampler](../../patch/vimu-sampler/index.html)."
   essentiels:
     - [triggate, "Quand le déclenchement est permis : main ouverte, main fermée, ou toujours."]
     - [trigsensor, "Ce qui déclenche : la paume ou le bout de l'index."]

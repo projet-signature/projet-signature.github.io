@@ -79,7 +79,7 @@ La page Seuils du script `head_ypr`, en thème ambre.
 ### En-tête
 
 - À gauche, le titre ; en mode concert, le numéro et le nom du preset courant, et le suivant.
-- À droite : version du pont (`TD 0.1.7`), nombre de scripts et de paramètres reçus, puis **OK** (schéma complet), **RÉCEPTION…** (en cours) ou **INCOMPLET** en rouge (des messages UDP se sont perdus : l'interface garde l'ancien schéma et redemande, cinq fois au plus). **TD ABSENT** en rouge : aucun ping depuis 5 s.
+- À droite : version du pont (`TD` suivi de son numéro), nombre de scripts et de paramètres reçus, puis **OK** (schéma complet), **RÉCEPTION…** (en cours) ou **INCOMPLET** en rouge (des messages UDP se sont perdus : l'interface garde l'ancien schéma et redemande, cinq fois au plus). **TD ABSENT** en rouge : aucun ping depuis 5 s.
 - **RELIRE** : redemande tout le schéma à TouchDesigner.
 - Le **voyant** : vert = TouchDesigner répond, rouge = absent.
 
@@ -113,7 +113,7 @@ Une ligne par paramètre :
 
 PRESET, le **numéro** du preset courant (double-clic pour le changer), son **nom** (clic = menu de tous les presets), SAUVER et la portée PAGE / SCRIPT / TOUT, ANNULER, RENOMMER, SUPPR., VÉRIF., et à droite CONCERT. Tout est expliqué dans [Presets](#presets).
 
-En bas : les messages de l'interface (réglage envoyé, preset rappelé, erreurs en rouge, effacés après 6 s), le **fichier de presets** courant (clic = changer de fichier ou en créer un) et la version de l'interface (`UI 0.3.7`).
+En bas : les messages de l'interface (réglage envoyé, preset rappelé, erreurs en rouge, effacés après 6 s), le **fichier de presets** courant (clic = changer de fichier ou en créer un) et la version de l'interface (`UI` suivi de son numéro).
 
 ## Souris et clavier {#souris-et-clavier}
 
@@ -296,7 +296,7 @@ Drapeaux : `p` = entre dans les presets, `l` = verrouillé d'office, `r` = lectu
 
 **TD ABSENT alors que TouchDesigner tourne.** Le pont est-il en mode Perform ou Journal, et surveillé par un CHOP Execute ? « Afficher l'état » dit depuis quand la boucle n'est pas passée. Les ports sont-ils les bons (10305 / 10306) ? Le pont relance sa boucle tout seul à chaque message reçu de Max.
 
-**Rien ne marche après la réouverture d'un `.toe`.** La mémoire du pont est sauvegardée avec le projet, mais l'horloge de TouchDesigner repart de zéro à chaque lancement : une heure enregistrée paraissait « dans le futur » et bloquait les pings. Le pont actuel l'oublie au démarrage : vérifier que sa version (champ Version du panneau) est au moins 0.1.7.
+**Rien ne marche après la réouverture d'un `.toe`.** La mémoire du pont est sauvegardée avec le projet, mais l'horloge de TouchDesigner repart de zéro à chaque lancement : une heure enregistrée paraissait « dans le futur » et bloquait les pings. Le pont actuel l'oublie au démarrage : vérifier que le pont est à jour (champ Version de son panneau, à comparer au fichier du dépôt).
 
 **INCOMPLET.** Des messages UDP du schéma se sont perdus (souvent quand la vidéo charge la machine). L'interface garde l'ancien schéma et redemande cinq fois ; ensuite, cliquer RELIRE.
 
